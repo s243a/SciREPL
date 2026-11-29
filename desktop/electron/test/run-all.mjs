@@ -22,6 +22,7 @@ const SUITES = [
   { name: 'native-i18n', file: './native-i18n.test.mjs', unit: true },
   { name: 'msix-manifest', file: './msix-manifest.unit.test.mjs', unit: true },
   { name: 'msix-pilot-scripts', file: './msix-pilot-scripts.unit.test.mjs', unit: true },
+  { name: 'app-files', file: './app-files.unit.test.mjs', unit: true },
   { name: 'shell-launch', file: './shell-launch.test.mjs', unit: false },
   { name: 'zoom', file: './zoom.test.mjs', unit: false },
   { name: 'security', file: './security.test.mjs', unit: false },

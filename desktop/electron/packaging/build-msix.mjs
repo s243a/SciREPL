@@ -40,6 +40,7 @@ import {
   buildManifest, LOGO_ASSETS,
 } from './msix-manifest.mjs';
 import { checkUpgradeTestCheckout } from './upgrade-test-checkout.mjs';
+import { appFileProblems, describeAppFileProblems, expectedAppFilesFor, listFiles } from './app-files.mjs';
 
 const ELECTRON_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const REPO_ROOT = path.resolve(ELECTRON_DIR, '..', '..');
@@ -134,6 +135,12 @@ function checkPortableTree({ requireProvenance, upgradeTest = false }) {
   } else if (!head || buildInfo.commit === 'unknown') {
     console.warn('[build-msix] warning: cannot confirm the tree matches the source (no git commit recorded). Acceptable only for a local test package.');
   }
+  // What ships: exactly the tracked web files and the bundled runtimes'
+  // inventoried files (app-files.mjs). Ignored files under www/ must not.
+  let expected;
+  try { expected = expectedAppFilesFor(REPO_ROOT); } catch (e) { fail(`Cannot list the files the package may hold: ${e.message}`); }
+  const problem = describeAppFileProblems(appFileProblems(listFiles(path.join(RESOURCES, 'www')), expected), 'The packaged resources/www');
+  if (problem) fail(problem);
   return buildInfo;
 }
 
