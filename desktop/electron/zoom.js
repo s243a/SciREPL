@@ -15,11 +15,21 @@ const ZOOM_STEP = 0.5;
 const MIN_ZOOM_LEVEL = -6;
 const MAX_ZOOM_LEVEL = 6;
 
-/** The zoom level after one step in `direction` ('in' | 'out'). */
+/**
+ * The zoom level after one step in `direction` ('in' | 'out').
+ *
+ * The limits stop the wheel; they never move the page the other way. The
+ * View menu's roles have Chromium's wider range, so the level can already be
+ * past a limit (e.g. +6.5 after View → Zoom In). A wheel step toward that
+ * side then leaves it where it is, rather than clamping back to the limit,
+ * which would shrink the page on a zoom-in. A step away from it moves one
+ * step as usual.
+ */
 function nextZoomLevel(level, direction) {
   const current = Number.isFinite(level) ? level : 0;
-  const delta = direction === 'in' ? ZOOM_STEP : direction === 'out' ? -ZOOM_STEP : 0;
-  return Math.min(MAX_ZOOM_LEVEL, Math.max(MIN_ZOOM_LEVEL, current + delta));
+  if (direction === 'in') return Math.max(current, Math.min(MAX_ZOOM_LEVEL, current + ZOOM_STEP));
+  if (direction === 'out') return Math.min(current, Math.max(MIN_ZOOM_LEVEL, current - ZOOM_STEP));
+  return current;
 }
 
 /** Ctrl+wheel and touchpad pinch: Electron emits `zoom-changed` for both. */
