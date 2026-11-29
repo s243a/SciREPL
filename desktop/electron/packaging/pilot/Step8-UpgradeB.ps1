@@ -21,4 +21,5 @@ Assert-PilotPackageIdentity $pilot B $b.FullName | Out-Null   # same identity as
 Add-AppxPackage $b.FullName
 $after = Assert-PilotOwnsInstall $pilot   # same marker: the upgrade kept the data folder
 if ("$($after.Version)" -ne $expected) { throw "The installed version is $($after.Version); expected $expected." }
+"Ownership check: SignatureKind '$($after.SignatureKind)', installed block map $(Get-InstalledBlockMapHash $after) = signed.json B."
 "Upgraded $before -> $($after.Version)"

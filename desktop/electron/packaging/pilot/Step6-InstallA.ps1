@@ -43,4 +43,17 @@ Complete-PilotInstall $pilot $expected -OnWaiting {
 if ("$($installed[0].Publisher)" -cne (Get-PilotIdentity).publisher) {
   throw "The installed package's publisher is '$($installed[0].Publisher)', not this run's '$((Get-PilotIdentity).publisher)'. Run Cleanup.ps1."
 }
+# Now, on this run's own install, the check step 8 and cleanup rely on: in
+# this normal window Windows must report a non-Store signature kind and let
+# the installed AppxBlockMap.xml be hashed to signed.json's A. If not, the
+# guard stays as it is: record the error; cleanup will leave the package.
+$pkg = @(Get-AppxPackage (Get-PilotPackageName))[0]
+try {
+  $blockMap = (Get-FileHash -LiteralPath (Join-Path "$($pkg.InstallLocation)" 'AppxBlockMap.xml') -Algorithm SHA256 -ErrorAction Stop).Hash
+} catch {
+  throw "This window can't hash the installed AppxBlockMap.xml ($($_.Exception.Message)), so step 8 and cleanup will refuse this install. Record this error."
+}
+$problem = Get-PilotInstallProblem $pilot $pkg
+if ($problem) { throw "The ownership check fails on this run's own install: $problem. Record this; step 8 and cleanup will refuse it." }
+"Ownership check: SignatureKind '$($pkg.SignatureKind)', installed block map $blockMap = signed.json A."
 "Installed $expected and marked it as this run's install."

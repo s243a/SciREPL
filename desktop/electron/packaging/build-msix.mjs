@@ -40,7 +40,7 @@ import {
   buildManifest, LOGO_ASSETS,
 } from './msix-manifest.mjs';
 import { checkUpgradeTestCheckout } from './upgrade-test-checkout.mjs';
-import { appFileProblems, describeAppFileProblems, expectedAppFilesFor, listFiles } from './app-files.mjs';
+import { appFileByteProblems, appFileProblems, describeAppFileProblems, expectedAppFilesFor, listFiles } from './app-files.mjs';
 
 const ELECTRON_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const REPO_ROOT = path.resolve(ELECTRON_DIR, '..', '..');
@@ -139,8 +139,15 @@ function checkPortableTree({ requireProvenance, upgradeTest = false }) {
   // inventoried files (app-files.mjs). Ignored files under www/ must not.
   let expected;
   try { expected = expectedAppFilesFor(REPO_ROOT); } catch (e) { fail(`Cannot list the files the package may hold: ${e.message}`); }
-  const problem = describeAppFileProblems(appFileProblems(listFiles(path.join(RESOURCES, 'www')), expected), 'The packaged resources/www');
+  const packedWww = path.join(RESOURCES, 'www');
+  const problem = describeAppFileProblems(appFileProblems(listFiles(packedWww), expected), 'The packaged resources/www');
   if (problem) fail(problem);
+  // And their bytes: a stale file with the right name must not pass.
+  const stale = appFileByteProblems({ packedWww, repoRoot: REPO_ROOT, files: expected });
+  if (stale.length) {
+    fail(`The packaged resources/www has ${stale.length} file(s) whose bytes differ from the checkout or the bundle receipt, e.g.\n    ${stale.slice(0, 10).join('\n    ')}\nRebuild: npm run package:windows -- --channel store`);
+  }
+  console.log(`[build-msix] resources/www: ${expected.size} files, paths and bytes match the checkout and bundle receipts`);
   return buildInfo;
 }
 

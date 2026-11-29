@@ -6,13 +6,14 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReporter } from './reporter.mjs';
 import {
-  appFileProblems, describeAppFileProblems, expectedAppFiles, expectedAppFilesFor, listFiles, RUNTIME_RECEIPT,
+  appFileByteProblems, appFileProblems, describeAppFileProblems, expectedAppFiles, expectedAppFilesFor, listFiles, RUNTIME_RECEIPT,
 } from '../packaging/app-files.mjs';
 
 export default async function run() {
@@ -26,6 +27,7 @@ export default async function run() {
     p.unexpected.join() === 'test_fixtures/w.whl' && p.missing.join() === 'vendor/x/a.js');
   r.log('no differences give no message', describeAppFileProblems(appFileProblems([...exp], exp), 'x') === null);
 
+  const h = (text) => createHash('sha256').update(text).digest('hex');
   const repo = mkdtempSync(path.join(tmpdir(), 'scirepl-app-files-'));
   try {
     const g = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, stdio: 'ignore' });
@@ -44,7 +46,7 @@ export default async function run() {
     write('www/vendor/pyodide/pyodide.js', 'py');
     write('www/vendor/pyodide/sub/lib.wasm', 'wasm');
     write(`www/vendor/pyodide/${RUNTIME_RECEIPT}`, JSON.stringify({
-      inventory: [{ path: 'pyodide.js', size: 2, sha256: 'x' }, { path: 'sub/lib.wasm', size: 4, sha256: 'y' }],
+      inventory: [{ path: 'pyodide.js', size: 2, sha256: h('py') }, { path: 'sub/lib.wasm', size: 4, sha256: h('wasm') }],
     }));
     write('www/test_fixtures/pkg-1.0-py3-none-any.whl', 'fixture');
 
@@ -55,6 +57,23 @@ export default async function run() {
     const whole = appFileProblems(listFiles(path.join(repo, 'www')).filter((f) => !f.startsWith('pro/')), expected);
     r.log('an ignored file under www/ (test_fixtures) is flagged, the bundle is not',
       whole.unexpected.join() === 'test_fixtures/pkg-1.0-py3-none-any.whl' && whole.missing.length === 0, JSON.stringify(whole));
+
+    // Bytes: a packed copy of exactly the expected files, then stale ones.
+    const packed = path.join(repo, 'packed');
+    for (const rel of expected) {
+      mkdirSync(path.dirname(path.join(packed, rel)), { recursive: true });
+      cpSync(path.join(repo, 'www', rel), path.join(packed, rel));
+    }
+    const bytes = (rel) => appFileByteProblems({ packedWww: packed, repoRoot: repo, files: expected, bundleDirs: ['vendor/pyodide'] });
+    r.log('bytes: a faithful packed copy has no stale files', bytes().length === 0, bytes().join());
+    writeFileSync(path.join(packed, 'js', 'app.js'), 'stale');
+    r.log('bytes: a tracked file with the right name and other bytes is flagged', bytes().join() === 'js/app.js', bytes().join());
+    cpSync(path.join(repo, 'www', 'js', 'app.js'), path.join(packed, 'js', 'app.js'));
+    write('www/vendor/pyodide/pyodide.js', 'changed after fetch');
+    cpSync(path.join(repo, 'www', 'vendor', 'pyodide', 'pyodide.js'), path.join(packed, 'vendor', 'pyodide', 'pyodide.js'));
+    r.log('bytes: a bundle file is checked against its receipt, not the working copy',
+      bytes().join() === 'vendor/pyodide/pyodide.js', bytes().join());
+    write('www/vendor/pyodide/pyodide.js', 'py');
 
     write('www/vendor/pyodide/stray.js', 'not inventoried');
     r.log('a file in a bundle directory that its receipt does not list is flagged',

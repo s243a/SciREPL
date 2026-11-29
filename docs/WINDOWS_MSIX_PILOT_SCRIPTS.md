@@ -19,9 +19,20 @@ files and inventoried bundles, step 3's identity checks, signed copy of A and
 ownership check in step 8 and cleanup, and the whole real-identity path (see
 **With the Partner Center identity** below). The next placeholder run is the
 first Windows run of these; then rehearse the real-identity path with a
-made-up identity. Run both in a **disposable Windows account or VM**: the
-ownership check reads the installed package's signature kind and block map,
-which Windows behaviour the unit tests can only imitate.
+made-up identity. Run both in a **disposable Windows account or VM** (a
+separate local user account is the lighter choice): the ownership check
+reads the installed package's signature kind and block map, which Windows
+behaviour the unit tests can only imitate. Step 6 runs that check on the
+fresh install of A and prints `Ownership check: SignatureKind …, installed
+block map … = signed.json A`; step 8 prints the same for B. If either stops
+instead, record the error: the guard stays, and cleanup will leave the
+package installed for removal by hand.
+
+The packed-tree check in `build-msix.mjs` compares each file in
+`resources/www` by path **and bytes**: tracked files with the checkout's copy
+(tied to the commit by the clean-checkout or upgrade-test check), bundle
+files with their receipt's SHA-256. It does not cover the shell in
+`app.asar`.
 
 ## Before you start
 
