@@ -1,15 +1,18 @@
 # Free MSIX package for the Microsoft Store pilot
 
-Status, November 26, 2026: a Free x64 MSIX builds from the tested Store-channel
-tree. Four local pilot runs (see **Pilot run 1**, **Pilot runs 2 and 3** and
-**Pilot run 4** below) signed it with a test certificate, installed it, and
+Status, November 29, 2026: a Free x64 MSIX builds from the tested Store-channel
+tree. Five local pilot runs (see **Pilot run 1**, **Pilot runs 2 and 3**,
+**Pilot run 4** and **Pilot run 5** below), all with the placeholder
+identity, signed it with a test certificate, installed it, and
 upgraded it with the notebook and settings kept. WACK reported an overall `PASS` on package A
 in static-only mode (it did not deploy the app), with one optional test
-failing. Offline DOCX export was confirmed on both A and B. Runs 2–4 used
+failing. Offline DOCX export was confirmed on both A and B. Runs 2–5 used
 the repository scripts. Run 4 recorded the checks in the installed app and
 found three fixes needed before submission (#148, #149, #150) and two items
-deferred past release. No
-Partner Center account, reserved name, signing identity or submission exists.
+deferred past release. Run 5 retested those fixes (and #151–#155) on the
+placeholder build: a regression pass, not a release pass. No
+Partner Center account, reserved name, signing identity or submission exists,
+and the pilot scripts do not yet support the real identity.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -699,7 +702,7 @@ values in `signed-packages.csv`).
 | German Help: Insert a translated example (#154) | **Pass.** German comments, code unchanged; the Python example with `%pip install matplotlib` ran. |
 | German Help: the two R install examples (#154) | **Pass.** Each ran on its own; `library(dplyr)` loaded 1.1.4 and `group_by`/`summarise` gave the expected table. |
 | Cell-language dropdown with R active (#149) | **Pass.** Every name readable. |
-| Offline restart after R was downloaded (#149) | **Pass.** No runtime download prompt; `mean(c(10, 20, 30))` ran. |
+| Offline restart after R was downloaded (#149) | **Pass**, pending one detail: no runtime download prompt and `mean(c(10, 20, 30))` ran, network off. Whether Auto-download runtimes was off is being confirmed; with it on, no prompt would not prove the cache receipt. |
 
 Not failures; noted for after the release:
 
@@ -723,12 +726,36 @@ Not failures; noted for after the release:
   text-size setting (Appearance) would let the notebook grow without
   crowding out the sidebar; Ctrl+wheel stays whole-window zoom.
 
-**Before a Store submission** (in addition to the owner inputs below): build
-with the real Partner Center identity and publisher in place of
-`SciREPL.FreePilot.LocalTest` / `CN=SciREPL Local Test`, run WACK on that
-build (runs 1 and 2 passed it on the placeholder identity; run 5 did not run
-it), and repeat the clean install, offline and upgrade checks on it. The
-keyboard-only finding from run 4 is still deferred.
+**Before a Store submission** (review of this run; in addition to the owner
+inputs below):
+
+1. **Real-identity test path in the scripts.** `Step3-Sign.ps1` hard-codes
+   the test publisher, `PilotCommon.psm1` the test package name, and
+   `build-pilot-packages.mjs` the `-local-test` file name. The scripts need a
+   documented path that checks both packages against the Partner Center
+   identity before signing or installing, without weakening the cleanup guard.
+2. **Keep the upload candidate untouched.** Sign a separate copy for local
+   testing and record both hashes (unsigned upload MSIX, signed test copy),
+   so install and WACK results tie back to the exact upload candidate.
+   Store distribution needs no paid signing certificate: the Store signs.
+3. **Verify the release candidate.** Partner Center account, reserved name
+   and manifest identity; the x64 package pinned by commit and hash; local
+   WACK on it (a precheck, not Store certification; if **Blocked
+   executables** is again the only optional failure, record it: Microsoft
+   lists it as informational for Desktop Bridge apps); then clean install,
+   offline DOCX and cached R (with Auto-download runtimes off), a
+   same-identity upgrade that keeps a notebook and a setting, profile
+   isolation, and cleanup.
+4. **Listing and declarations.** Privacy and support links, age rating, the
+   `runFullTrust` justification, and listing and reviewer notes that say
+   which runtimes ship offline and which runtimes and packages download on
+   demand. Start with a Private audience and check the Store-installed build
+   before going public.
+
+Can wait: the R packages banner, untranslated R output, and the zoom/sidebar
+ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
+focus escape before public release; leave the Store accessibility declaration
+unchecked until keyboard use is tested.
 
 ### Other checks before inviting testers
 
