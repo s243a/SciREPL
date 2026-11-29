@@ -62,9 +62,12 @@ copy separately, or keep a package archive that includes them.
 - **PowerShell 7**: `winget install Microsoft.PowerShell`. The scripts declare
   `#Requires -Version 7` and refuse to run in Windows PowerShell 5.1.
 - **Node 22** and **Git for Windows** on `PATH` in PowerShell (`git --version`
-  should show `.windows.`). The build runs Git itself, with Windows paths,
-  which Cygwin's Git can't read. The Git commands you type yourself (below)
-  can use either Git for Windows in PowerShell or Cygwin's Git.
+  should show `.windows.`). The build runs whichever `git` PowerShell finds
+  first and passes it Windows paths without converting them; every pilot run
+  has used Git for Windows there. (Cygwin's Git converts paths with
+  `cygpath -u 'C:\…'` / `cygpath -w /cygdrive/c/…`, but the build doesn't do
+  that.) The Git commands you type yourself (below) can use either Git for
+  Windows in PowerShell or Cygwin's Git.
 - **A fresh clone on a Windows drive**, used only for the pilot, with no
   local changes or untracked files: the build refuses anything else, so that
   A and B really come from the recorded commit.
@@ -105,7 +108,7 @@ git log --oneline -1        # the commit you expect
 Cygwin:
 
 ```bash
-cd ~/Projects/SciREPL       # the same clone, seen from Cygwin
+cd "$(cygpath -u 'C:\Users\<you>\Projects\SciREPL')"   # the same clone
 git fetch origin
 git switch <branch>
 git pull --ff-only
