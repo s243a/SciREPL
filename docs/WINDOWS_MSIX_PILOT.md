@@ -13,7 +13,7 @@ found three fixes needed before submission (#148, #149, #150) and two items
 deferred past release. Run 5 retested those fixes (and #151–#155) on package
 A only, without WACK or an upgrade: a regression pass, not a release pass. No
 Partner Center account, reserved name, signing identity or submission exists,
-and the pilot scripts do not yet support the real identity.
+and the scripts' real-identity path (#157) has not yet run on Windows.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -730,13 +730,16 @@ Not failures; noted for after the release:
 **Before a Store submission** (review of this run; in addition to the owner
 inputs below):
 
-1. **Real-identity test path in the scripts.** `Step3-Sign.ps1` hard-codes
-   the test publisher, `PilotCommon.psm1` the test package name, and
-   `build-pilot-packages.mjs` the `-local-test` file name. The scripts need a
-   documented path that checks both packages against the Partner Center
-   identity before signing or installing, without weakening the cleanup guard.
-2. **Keep the upload candidate untouched.** Sign a separate copy for local
-   testing and record both hashes (unsigned upload MSIX, signed test copy),
+1. **Real-identity test path in the scripts.** Added in #157 (see **With
+   the Partner Center identity** in
+   [WINDOWS_MSIX_PILOT_SCRIPTS.md](WINDOWS_MSIX_PILOT_SCRIPTS.md)): the
+   identity is recorded per run and both packages are checked against it
+   before signing and installing; the cleanup guard is unchanged. Still to do:
+   a placeholder run with the new step 3, then a rehearsal with a made-up
+   identity, on Windows.
+2. **Keep the upload candidate untouched.** The scripts now do this (#157):
+   step 3 signs a separate copy for local testing and records both hashes
+   (unsigned upload MSIX, signed test copy),
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
 3. **Verify the release candidate.** Partner Center account, reserved name
