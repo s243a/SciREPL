@@ -1,15 +1,19 @@
 # Free MSIX package for the Microsoft Store pilot
 
-Status, November 26, 2026: a Free x64 MSIX builds from the tested Store-channel
-tree. Four local pilot runs (see **Pilot run 1**, **Pilot runs 2 and 3** and
-**Pilot run 4** below) signed it with a test certificate, installed it, and
-upgraded it with the notebook and settings kept. WACK reported an overall `PASS` on package A
-in static-only mode (it did not deploy the app), with one optional test
-failing. Offline DOCX export was confirmed on both A and B. Runs 2–4 used
+Status, November 29, 2026: a Free x64 MSIX builds from the tested Store-channel
+tree. Five placeholder-identity pilots ran locally (see **Pilot run 1**,
+**Pilot runs 2 and 3**, **Pilot run 4** and **Pilot run 5** below), each
+signing package A with a test certificate and installing it. Runs 1–3 also
+verified the upgrade to package B with the notebook and settings kept. WACK
+reported an overall `PASS` on package A in runs 1 and 2, in static-only mode
+(it did not deploy the app), with one optional test failing. Offline DOCX
+export was confirmed on both A and B. Runs 2–5 used
 the repository scripts. Run 4 recorded the checks in the installed app and
 found three fixes needed before submission (#148, #149, #150) and two items
-deferred past release. No
-Partner Center account, reserved name, signing identity or submission exists.
+deferred past release. Run 5 retested those fixes (and #151–#155) on package
+A only, without WACK or an upgrade: a regression pass, not a release pass. No
+Partner Center account, reserved name, signing identity or submission exists,
+and the pilot scripts do not yet support the real identity.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -670,10 +674,94 @@ data opens Explorer at the data folder (#148); R downloaded online starts
 offline with no prompt, and the cell-language list is readable with R
 active (#149); Ctrl+= and Ctrl+wheel zoom (#150).
 
+### Pilot run 5 (November 28–29, 2026), retest of the run 4 fixes
+
+Same machine and scripts, Windows-drive clone at `3da0fc9` (#155 merge; it
+includes #148–#155). The clone was updated with Cygwin git; the build's own
+clean-tree check passed. Run folder `C:\scirepl-store-pilot\run-5`. Steps 1–4
+and 6 as in run 4, then the checks below by hand on package A, then cleanup.
+No WACK, no upgrade, no step 9.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `3da0fc9`; 60/60 packaged tests each |
+| 3. Signing | Both verified; certificate `5BE34B5D…411F9248` |
+| 4. Baseline | 194 portable files |
+| 6. Install A | Installed and marked 1.5.0.0 |
+| Cleanup | Package and certificate removed |
+
+Signed package SHA-256: A `F2E48690…77127988`, B `49C137C3…D2DE2D1F` (full
+values in `signed-packages.csv`).
+
+| Check | Result |
+| --- | --- |
+| Open app data (#148) | **Pass.** Explorer opens the data folder. |
+| Ctrl+wheel (#150, #155) | **Pass.** Zooms in and out; step size judged by eye, not measured. |
+| Ctrl+= (#150) | **Pass.** Zooms in. |
+| Ctrl+wheel up after View → Zoom In past the wheel limit (#155) | **Pass.** The page does not shrink. |
+| German: `install.packages("jsonlite")` (#153) | **Pass.** "webR-Paket wird heruntergeladen: jsonlite". |
+| German Help: Insert a translated example (#154) | **Pass.** German comments, code unchanged; the Python example with `%pip install matplotlib` ran. |
+| German Help: the two R install examples (#154) | **Pass.** Each ran on its own; `library(dplyr)` loaded 1.1.4 and `group_by`/`summarise` gave the expected table. |
+| Cell-language dropdown with R active (#149) | **Pass.** Every name readable. |
+| Offline restart after R was downloaded (#149) | **Pass.** Network off, Auto-download runtimes off (checked in Settings afterwards, in the same install): no runtime download prompt, and `mean(c(10, 20, 30))` ran. The recommended R packages banner did appear; see below. |
+
+Not failures; noted for after the release:
+
+- **R's own messages stay English.** `library()`'s "Attaching package" and
+  "masked" lines, and package output such as dplyr's `# A tibble`, come from R
+  and the packages, not SciREPL. webR runs R in an English locale without R's
+  message catalogues. Only SciREPL's own lines (such as the download line)
+  are translated.
+- **Recommended R packages banner.** It appears on every R start until the
+  user installs or chooses "Don't ask again". It always names ggplot2 and
+  dplyr (`_offerPrewarm` in `www/js/kernels/r.js`), even when one is already
+  installed, and it appears offline, where Install cannot work. Name only the
+  missing packages, skip the banner when none are missing, and don't offer it
+  offline.
+- **Zoom and the sidebar.** Zooming in narrows the page below 768 CSS px, and
+  the notebook list moves from the sidebar to the header dropdown (the narrow
+  layout). The owner suggested a visible way to bring the sidebar back.
+  `notebookUIMode` already supports a fixed `sidebar` mode, but no setting
+  exposes it.
+- **Zoom scales the sidebar and the notebook together.** A separate notebook
+  text-size setting (Appearance) would let the notebook grow without
+  crowding out the sidebar; Ctrl+wheel stays whole-window zoom.
+
+**Before a Store submission** (review of this run; in addition to the owner
+inputs below):
+
+1. **Real-identity test path in the scripts.** `Step3-Sign.ps1` hard-codes
+   the test publisher, `PilotCommon.psm1` the test package name, and
+   `build-pilot-packages.mjs` the `-local-test` file name. The scripts need a
+   documented path that checks both packages against the Partner Center
+   identity before signing or installing, without weakening the cleanup guard.
+2. **Keep the upload candidate untouched.** Sign a separate copy for local
+   testing and record both hashes (unsigned upload MSIX, signed test copy),
+   so install and WACK results tie back to the exact upload candidate.
+   Store distribution needs no paid signing certificate: the Store signs.
+3. **Verify the release candidate.** Partner Center account, reserved name
+   and manifest identity; the x64 package pinned by commit and hash; local
+   WACK on it (a precheck, not Store certification; if **Blocked
+   executables** is again the only optional failure, record it: Microsoft
+   lists it as informational for Desktop Bridge apps); then clean install,
+   offline DOCX and cached R (with Auto-download runtimes off), a
+   same-identity upgrade that keeps a notebook and a setting, profile
+   isolation, and cleanup.
+4. **Listing and declarations.** Privacy and support links, age rating, the
+   `runFullTrust` justification, and listing and reviewer notes that say
+   which runtimes ship offline and which runtimes and packages download on
+   demand. Start with a Private audience and check the Store-installed build
+   before going public.
+
+Can wait: the R packages banner, untranslated R output, and the zoom/sidebar
+ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
+focus escape before public release; leave the Store accessibility declaration
+unchecked until keyboard use is tested.
+
 ### Other checks before inviting testers
 
 Record each result. Merging the packaging source establishes none of them.
-Run 4 recorded all of them; see above for results and fixes.
+Run 4 recorded all of them; run 5 retested the fixes. See above for results.
 
 - Start menu entry and icon; taskbar grouping and pinning (the Store build
   does not override its package-assigned AppUserModelID).
