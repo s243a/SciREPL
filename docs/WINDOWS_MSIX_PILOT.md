@@ -684,9 +684,10 @@ No WACK, no upgrade, no step 9.
 | 3. Signing | Both verified; certificate `5BE34B5D…411F9248` |
 | 4. Baseline | 194 portable files |
 | 6. Install A | Installed and marked 1.5.0.0 |
-| Cleanup | TODO: result |
+| Cleanup | Pending at the time of writing |
 
-Signed package SHA-256: TODO (full values in `signed-packages.csv`).
+Signed package SHA-256: A `F2E48690…77127988`, B `49C137C3…D2DE2D1F` (full
+values in `signed-packages.csv`).
 
 | Check | Result |
 | --- | --- |
