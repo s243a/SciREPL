@@ -14,8 +14,12 @@ const URL = `${BASE}index.html`;
 const TIMEOUT = 60_000;
 // sha256 (first 16 hex) of each example's English code, in document order, as it
 // was before the comments were wired for translation. English must not drift.
+// The R install example (4d877d0beccf8702) was then split in two, because the
+// runner takes the %install path for a whole cell that contains %install
+// anywhere, so install.packages() above it never ran; its comment also lost
+// the redundant "%install". The two halves are the third and fourth entries.
 const EN_EXAMPLE_HASHES = [
-    'ab55a6e23f43e601', '391609d81fa3b149', '4d877d0beccf8702', 'b1c8e704e4f4c5ff',
+    'ab55a6e23f43e601', '391609d81fa3b149', 'edb4a46bdf48cfaa', '236049d561f35010', 'b1c8e704e4f4c5ff',
     '137aec263b758eb8', '3340169ad943f56c', 'd38d1ca8b4b0c6bd', 'ee097774f50d4283',
     '16f971c6880477fb', 'a4c3262173f36222', '6c246a28d1d838d6', '3eb0a48918b21ae8',
     '414d30f212bdd596', 'ae7f7a140d6f9fd3', '4040314427768f2c', 'e8b59bdb33f80ccf',
@@ -80,8 +84,8 @@ try {
     }, KNOWN);
     check('every Help and Files-modal <pre> carries a known data-example-lang',
         markup.untagged.length === 0, JSON.stringify(markup.untagged));
-    check('16 tagged examples (15 in Help, 1 in Files & Storage)',
-        markup.total === 16 && markup.help === 15, JSON.stringify(markup.langs));
+    check('17 tagged examples (16 in Help, 1 in Files & Storage)',
+        markup.total === 17 && markup.help === 16, JSON.stringify(markup.langs));
     check('every example is explicitly left-to-right', markup.notLtr === 0, markup.notLtr);
     check('no example contains a prompt or output line', markup.prompts === 0, markup.prompts);
     check('the Shared Filesystem example is split into one block per language', markup.mixed === 0);
@@ -106,7 +110,7 @@ try {
             };
         }));
     check('every Help example is wrapped with exactly one Copy and one Insert',
-        bars.length === 15 && bars.every((b) => b.wrapped && b.copies === 1 && b.inserts === 1),
+        bars.length === 16 && bars.every((b) => b.wrapped && b.copies === 1 && b.inserts === 1),
         JSON.stringify(bars.filter((b) => !(b.wrapped && b.copies === 1 && b.inserts === 1))));
     check('button names include the visible label and the language name',
         bars.every((b) => b.chip && b.copyAria.includes('Copy') && b.copyAria.includes(b.chip)
@@ -118,7 +122,7 @@ try {
         return { w: Math.round(r.width), h: Math.round(r.height) };
     }));
     check('every button is at least 44×44 CSS px on a 390-px phone',
-        sizes.length === 30 && sizes.every((s) => s.w >= 44 && s.h >= 44),
+        sizes.length === 32 && sizes.every((s) => s.w >= 44 && s.h >= 44),
         JSON.stringify(sizes.filter((s) => s.w < 44 || s.h < 44)));
     const noSideScroll = await page.evaluate(() => {
         const c = document.querySelector('#help-modal .modal-content');
@@ -542,6 +546,67 @@ try {
     state = await page.evaluate((s) => document.querySelector(s).parentElement
         .querySelector('.help-example-copy .help-example-label').textContent, rPre);
     check('the Copy label reverts after the confirmation', state === 'Copy', state);
+    /* ------------- each R install example runs its own path ------------- */
+    // The runner sends a whole R cell down the %install shortcut when any line
+    // starts with %install. So the two install styles are separate examples,
+    // and each inserted cell must reach the path it demonstrates. The R kernel
+    // is stubbed (no 50 MB webR download): installPackages records the
+    // shortcut path, execute records ordinary R evaluation.
+    console.log('\n4c. Each R install example runs its intended path');
+    const installRuns = await page.evaluate(async () => {
+        const km = window.kernelManager;
+        const calls = [];
+        const realIsReady = km.isReady.bind(km);
+        const realExecute = km.execute.bind(km);
+        const hadInstance = km._instances && Object.prototype.hasOwnProperty.call(km._instances, 'r');
+        const realInstance = hadInstance ? km._instances.r : undefined;
+        km._instances = km._instances || {};
+        km._instances.r = { installPackages: async (pkgs) => { calls.push({ path: 'install', pkgs }); return 'stub installed'; } };
+        km.isReady = (lang) => lang === 'r' || realIsReady(lang);
+        km.execute = async (code, lang) => {
+            if (lang !== 'r') return realExecute(code, lang);
+            calls.push({ path: 'execute', code });
+            return { stdout: '', result: null, error: null };
+        };
+        const results = {};
+        try {
+            const wraps = [...document.querySelectorAll('#help-modal .help-example')]
+                .filter((w) => w.querySelector('pre[data-example-lang="r"]'));
+            for (const [name, test] of [['standard', /install\.packages\(/], ['shortcut', /^%install /m]]) {
+                const wrap = wraps.find((w) => test.test(w.querySelector('code').textContent));
+                if (!wrap) { results[name] = { missing: true }; continue; }
+                const before = window._cells.length;
+                wrap.querySelector('.help-example-insert').click();
+                for (let i = 0; i < 100 && window._cells.length === before; i++) await new Promise((r) => setTimeout(r, 50));
+                const cell = window._cells[window._cells.length - 1];
+                const start = calls.length;
+                // A rendered cell shows its Run button only in edit mode.
+                cell.inputCard.querySelector('.cell-edit-btn').click();
+                const run = cell.inputCard.querySelector('.cell-run-btn');
+                if (!run) { results[name] = { noRunButton: true }; continue; }
+                run.click();
+                for (let i = 0; i < 100 && calls.length === start; i++) await new Promise((r) => setTimeout(r, 50));
+                await new Promise((r) => setTimeout(r, 200));
+                results[name] = { language: cell.language, calls: calls.slice(start) };
+            }
+        } finally {
+            km.isReady = realIsReady;
+            km.execute = realExecute;
+            if (hadInstance) km._instances.r = realInstance; else delete km._instances.r;
+        }
+        return results;
+    });
+    const std = installRuns.standard || {};
+    const short = installRuns.shortcut || {};
+    check('the install.packages() example is its own block and runs as ordinary R',
+        std.language === 'r' && std.calls?.length === 1 && std.calls[0].path === 'execute'
+            && /install\.packages\("jsonlite"\)/.test(std.calls[0].code) && !/%install/.test(std.calls[0].code),
+        JSON.stringify(std));
+    check('the %install example is its own block and takes the shortcut path',
+        short.language === 'r' && short.calls?.length === 1 && short.calls[0].path === 'install'
+            && JSON.stringify(short.calls[0].pkgs) === JSON.stringify(['dplyr']),
+        JSON.stringify(short));
+
     check('no uncaught page errors', pageErrors.length === 0, pageErrors.join(' | '));
     await context.close();
 
@@ -630,7 +695,6 @@ try {
     // Tokens that are code, not prose: each must survive translation verbatim.
     const TOKENS = {
         'help.exampleComment.suppressOutput': [';'],
-        'help.exampleComment.installShortcut': ['%install'],
         'help.exampleComment.writeNamedCellResultsFirst': ['"results"'],
         'help.exampleComment.afterUploading': ['myfile.pl'],
         'help.exampleComment.afterAddingSearchPath': ['mylib', '/user/mylib'],

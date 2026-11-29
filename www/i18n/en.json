@@ -265,6 +265,7 @@
     ]
   },
   "__context": {
+    "rPackages.downloading": "R output line webR prints when it starts downloading an R package (install.packages(), %install, library() auto-install). Keep webR and {package} exactly as written; {package} is the R package name.",
     "whatsNew.highlightLocalizedTutorials": "Free 1.5.0 release highlight. Help and Files & Storage are existing app areas. Display language means the app UI locale, not a programming language. Tutorials require a network connection; the Free index omits guides for Pro-only features.",
     "whatsNew.highlightSourceOnlyCells": "Free 1.5.0 release highlight. Preserve the exact marker #!source. These cells store source text rather than executing it; previous output is removed when a formerly executable cell becomes source-only.",
     "whatsNew.highlightPrologBindings": "Free 1.5.0 release highlight. Preserve Prolog and [object Object] exactly. Unbound variables and opaque handles are internal Prolog values, not useful displayed answers; normal bound answers still display.",
@@ -292,7 +293,7 @@
     "help.exampleComment.suppressOutput": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written. Keep the ASCII semicolon ; — it is the Python syntax being explained.",
     "help.exampleComment.thenUseIt": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
     "help.exampleComment.standardRSyntax": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
-    "help.exampleComment.installShortcut": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written. %install is a command the user types; do not translate it.",
+    "help.exampleComment.installShortcut": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
     "help.exampleComment.vectorsAndStats": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
     "help.exampleComment.staticPlotPng": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
     "help.exampleComment.interactivePlotlyChart": "A comment inside a Help code example; the comment marker (#, --, %, //) stays outside the string. Copy and Insert put it into runnable code: keep it on one line, and leave code, identifiers, paths and commands in it exactly as written.",
@@ -865,7 +866,7 @@
     "help.exampleComment.suppressOutput": "Suppress output with ;",
     "help.exampleComment.thenUseIt": "Then use it",
     "help.exampleComment.standardRSyntax": "Standard R syntax (works out of the box)",
-    "help.exampleComment.installShortcut": "Or use the %install shortcut",
+    "help.exampleComment.installShortcut": "Or use the shortcut",
     "help.exampleComment.vectorsAndStats": "Vectors and stats",
     "help.exampleComment.staticPlotPng": "Static plot (PNG)",
     "help.exampleComment.interactivePlotlyChart": "Interactive Plotly chart",
@@ -1059,6 +1060,7 @@
     "rPackages.install": "Install",
     "rPackages.skip": "Skip",
     "rPackages.neverAsk": "Don't ask again",
+    "rPackages.downloading": "Downloading webR package: {package}",
     "runtime.prologDownloading": "Downloading Prolog runtime...",
     "runtime.prologInitializing": "Initializing Prolog...",
     "kernel.prologNotInitialized": "Prolog kernel not initialized",
