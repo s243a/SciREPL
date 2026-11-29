@@ -62,7 +62,9 @@ copy separately, or keep a package archive that includes them.
 - **PowerShell 7**: `winget install Microsoft.PowerShell`. The scripts declare
   `#Requires -Version 7` and refuse to run in Windows PowerShell 5.1.
 - **Node 22** and **Git for Windows** on `PATH` in PowerShell (`git --version`
-  should show `.windows.`; Cygwin's Git can't read Windows paths).
+  should show `.windows.`). The build runs Git itself, with Windows paths,
+  which Cygwin's Git can't read. The Git commands you type yourself (below)
+  can use either Git for Windows in PowerShell or Cygwin's Git.
 - **A fresh clone on a Windows drive**, used only for the pilot, with no
   local changes or untracked files: the build refuses anything else, so that
   A and B really come from the recorded commit.
@@ -83,6 +85,40 @@ $pilot = '.\desktop\electron\packaging\pilot'
 ```
 
 Set those two in each window you open.
+
+## Preparing the clone
+
+Bring the clone to the commit you want to test, in whichever Git shell you
+prefer. `<branch>` is `main` unless you are testing a pull request's branch.
+
+PowerShell 7 (Git for Windows):
+
+```powershell
+cd C:\Users\<you>\Projects\SciREPL
+git fetch origin
+git switch <branch>
+git pull --ff-only
+git status --short          # must print nothing
+git log --oneline -1        # the commit you expect
+```
+
+Cygwin:
+
+```bash
+cd ~/Projects/SciREPL       # the same clone, seen from Cygwin
+git fetch origin
+git switch <branch>
+git pull --ff-only
+git status --short          # must print nothing
+git log --oneline -1        # the commit you expect
+```
+
+The build checks the clone again with Git for Windows. The two Gits can
+disagree about line endings or file timestamps, so if Cygwin's
+`git status` is clean but the build says the checkout has changes, run
+`git status` in PowerShell to see what Git for Windows sees, and fix that
+before building. Run 5 updated its clone with Cygwin's Git and built without
+this problem.
 
 ## 1–2. Build packages A and B
 
