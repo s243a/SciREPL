@@ -782,7 +782,7 @@ upload candidate and signing record, and the stricter ownership check.
 | Cleanup | Full ownership check passed; package and certificate removed |
 
 Signed package SHA-256 (unsigned → signed): A `5C05B216…6BF0C8DF` →
-`39A504AD…478E45FD`, B `DEC3F46E…F123C27C` → `9D8ED1F0…8510E03B` (full values
+`39A504AD…478E45FD`, B `DEC3F46E…123C27CF` → `9D8ED1F0…8510E03B` (full values
 in `signed-packages.csv` and `signed.json`).
 
 This answers what the unit tests could only imitate: through PowerShell 7's
