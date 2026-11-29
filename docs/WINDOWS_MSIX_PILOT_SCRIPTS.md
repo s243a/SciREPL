@@ -19,10 +19,10 @@ files and inventoried bundles, step 3's identity checks, signed copy of A and
 ownership check in step 8 and cleanup, and the whole real-identity path (see
 **With the Partner Center identity** below). The next placeholder run is the
 first Windows run of these; then rehearse the real-identity path with a
-made-up identity. Run both in a **disposable Windows account or VM** (a
-separate local user account is the lighter choice): the ownership check
-reads the installed package's signature kind and block map, which Windows
-behaviour the unit tests can only imitate. Step 6 runs that check on the
+made-up identity. Both can run in your main account (see **Which Windows
+account**). The ownership check reads the installed package's signature kind
+and block map, which Windows behaviour the unit tests can only imitate, so
+record what steps 6 and 8 print. Step 6 runs that check on the
 fresh install of A and prints `Ownership check: SignatureKind …, installed
 block map … = signed.json A`; step 8 prints the same for B. If either stops
 instead, record the error: the guard stays, and cleanup will leave the
@@ -33,6 +33,27 @@ The packed-tree check in `build-msix.mjs` compares each file in
 (tied to the commit by the clean-checkout or upgrade-test check), bundle
 files with their receipt's SHA-256. It does not cover the shell in
 `app.asar`.
+
+## Which Windows account
+
+Your main account is fine for placeholder runs and for a rehearsal with a
+made-up identity: their package family exists only for the pilot. It is also
+reasonable for a real-identity run, as long as **that package family is not
+installed and no data is left behind** in the account. Steps 5 and 6 check
+both and stop otherwise; nothing in the scripts uninstalls anything to get
+past that.
+
+A separate local account is insurance, not a requirement. It isolates the
+app's install and data (both are per user), but not the test certificate,
+which step 3 trusts machine-wide (`LocalMachine\TrustedPeople`) and cleanup
+removes by thumbprint.
+
+If the Store copy of SciREPL has ever been installed in your account, a
+real-identity run there stops at step 5 or 6. Then either use a separate
+account, or first export and check anything you want to keep and uninstall
+it yourself. The portable build's profile is separate from the Store data
+and is not a backup of it: export notebooks and Shared Files from the Store
+copy separately, or keep a package archive that includes them.
 
 ## Before you start
 
@@ -267,11 +288,12 @@ Don't commit these values. The later steps need no environment: they read
   certificate is needed.
 - Steps 6 and 8 check the identity of the package they install, and step 6
   checks the installed package's publisher.
-- Cleanup's ownership check matters more here, since a Store-installed
-  SciREPL has the same package family and would inherit the marker if it
-  replaced a pilot install. Cleanup and step 8 refuse a package Windows
-  reports as Store-signed, or whose contents aren't this run's A or B; steps
-  5 and 6 refuse to start while any package with that name is installed.
+- The package family is the Store app's: a Store-installed SciREPL is the
+  same app to Windows, with the same data folder. Steps 5 and 6 refuse to
+  start while any package with that name is installed or its data folder
+  remains (see **Which Windows account**); cleanup and step 8 refuse a
+  package Windows reports as Store-signed, or whose contents aren't this
+  run's A or B. Nothing uninstalls a Store copy for you.
 
 Upload exactly the file in `$run\upload`, after checking its SHA-256 against
 `candidate.json` and the hash recorded with the run's WACK and install
