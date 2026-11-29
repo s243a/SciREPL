@@ -47,6 +47,35 @@ export default async function run() {
     await settle();
     const top = await level();
     r.log('zoom in stops at the limit', top === 6, String(top));
+
+    // The View menu's roles have Chromium's wider range, so the level can be
+    // past the wheel's limit already. A wheel step toward that side must not
+    // clamp back (that shrank the page on a zoom-in at +6.5).
+    const setLevel = (v) => electronApp.evaluate(({ BrowserWindow }, v) =>
+      BrowserWindow.getAllWindows()[0].webContents.setZoomLevel(v), v);
+    await setLevel(6.5); await settle();
+    await wheel(120, ['control']); await settle();
+    const pastTop = await level();
+    r.log('past the upper limit (View menu), Ctrl+wheel up does not shrink the page',
+      pastTop === 6.5, String(pastTop));
+    await wheel(-120, ['control']); await settle();
+    const belowTop = await level();
+    r.log('past the upper limit, Ctrl+wheel down zooms out',
+      belowTop < 6.5, String(belowTop));
+
+    for (let i = 0; i < 30; i++) await wheel(-120, ['control']);
+    await settle();
+    const bottom = await level();
+    r.log('zoom out stops at the limit', bottom === -6, String(bottom));
+    await setLevel(-6.5); await settle();
+    await wheel(-120, ['control']); await settle();
+    const pastBottom = await level();
+    r.log('past the lower limit (View menu), Ctrl+wheel down does not enlarge the page',
+      pastBottom === -6.5, String(pastBottom));
+    await wheel(120, ['control']); await settle();
+    const aboveBottom = await level();
+    r.log('past the lower limit, Ctrl+wheel up zooms in',
+      aboveBottom > -6.5, String(aboveBottom));
   } finally {
     await shell.close();
   }

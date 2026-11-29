@@ -579,6 +579,17 @@ export default async function run() {
   r.log('zoom: clamped to the limits',
     zoom.nextZoomLevel(zoom.MAX_ZOOM_LEVEL, 'in') === zoom.MAX_ZOOM_LEVEL
       && zoom.nextZoomLevel(zoom.MIN_ZOOM_LEVEL, 'out') === zoom.MIN_ZOOM_LEVEL);
+  r.log('zoom: a step that would cross a limit stops at it',
+    zoom.nextZoomLevel(5.8, 'in') === zoom.MAX_ZOOM_LEVEL
+      && zoom.nextZoomLevel(-5.8, 'out') === zoom.MIN_ZOOM_LEVEL);
+  r.log('zoom: past the upper limit (View menu), zoom in never shrinks the page',
+    zoom.nextZoomLevel(6.5, 'in') === 6.5 && zoom.nextZoomLevel(8, 'in') === 8);
+  r.log('zoom: past the upper limit, zoom out moves one step down',
+    zoom.nextZoomLevel(6.5, 'out') === 6);
+  r.log('zoom: past the lower limit (View menu), zoom out never enlarges the page',
+    zoom.nextZoomLevel(-6.5, 'out') === -6.5 && zoom.nextZoomLevel(-7.5, 'out') === -7.5);
+  r.log('zoom: past the lower limit, zoom in moves one step up',
+    zoom.nextZoomLevel(-6.5, 'in') === -6);
   r.log('zoom: an unknown direction or level changes nothing harmful',
     zoom.nextZoomLevel(1, 'sideways') === 1 && zoom.nextZoomLevel(NaN, 'in') === 0.5);
   {
