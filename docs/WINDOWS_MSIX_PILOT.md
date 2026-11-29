@@ -702,7 +702,7 @@ values in `signed-packages.csv`).
 | German Help: Insert a translated example (#154) | **Pass.** German comments, code unchanged; the Python example with `%pip install matplotlib` ran. |
 | German Help: the two R install examples (#154) | **Pass.** Each ran on its own; `library(dplyr)` loaded 1.1.4 and `group_by`/`summarise` gave the expected table. |
 | Cell-language dropdown with R active (#149) | **Pass.** Every name readable. |
-| Offline restart after R was downloaded (#149) | **Pass**, pending one detail: no runtime download prompt and `mean(c(10, 20, 30))` ran, network off. Whether Auto-download runtimes was off is being confirmed; with it on, no prompt would not prove the cache receipt. |
+| Offline restart after R was downloaded (#149) | **Pass.** Network off, Auto-download runtimes off (checked in Settings afterwards, in the same install): no runtime download prompt, and `mean(c(10, 20, 30))` ran. The recommended R packages banner did appear; see below. |
 
 Not failures; noted for after the release:
 
