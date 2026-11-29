@@ -1,16 +1,17 @@
 # Free MSIX package for the Microsoft Store pilot
 
 Status, November 29, 2026: a Free x64 MSIX builds from the tested Store-channel
-tree. Five local pilot runs (see **Pilot run 1**, **Pilot runs 2 and 3**,
-**Pilot run 4** and **Pilot run 5** below), all with the placeholder
-identity, signed it with a test certificate, installed it, and
-upgraded it with the notebook and settings kept. WACK reported an overall `PASS` on package A
-in static-only mode (it did not deploy the app), with one optional test
-failing. Offline DOCX export was confirmed on both A and B. Runs 2–5 used
+tree. Five placeholder-identity pilots ran locally (see **Pilot run 1**,
+**Pilot runs 2 and 3**, **Pilot run 4** and **Pilot run 5** below), each
+signing package A with a test certificate and installing it. Runs 1–3 also
+verified the upgrade to package B with the notebook and settings kept. WACK
+reported an overall `PASS` on package A in runs 1 and 2, in static-only mode
+(it did not deploy the app), with one optional test failing. Offline DOCX
+export was confirmed on both A and B. Runs 2–5 used
 the repository scripts. Run 4 recorded the checks in the installed app and
 found three fixes needed before submission (#148, #149, #150) and two items
-deferred past release. Run 5 retested those fixes (and #151–#155) on the
-placeholder build: a regression pass, not a release pass. No
+deferred past release. Run 5 retested those fixes (and #151–#155) on package
+A only, without WACK or an upgrade: a regression pass, not a release pass. No
 Partner Center account, reserved name, signing identity or submission exists,
 and the pilot scripts do not yet support the real identity.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
