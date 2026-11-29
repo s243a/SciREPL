@@ -25,7 +25,9 @@ Assert-NoRealStoreProfile 'A SciREPL-Free-Store folder appeared in the real %APP
 Assert-PortableUnchanged $pilot 'The portable profile changed before install (during WACK?).'
 
 $expected = "$((Get-PilotBuildInfo $pilot A).appVersion).0"
-Add-AppxPackage (Get-PilotPackage $pilot A).FullName
+$a = Get-PilotPackage $pilot A
+Assert-PilotPackageIdentity $pilot A $a.FullName | Out-Null   # the run's identity, x64, A's version
+Add-AppxPackage $a.FullName
 # Check the result rather than trusting error propagation through the
 # Windows PowerShell compatibility session.
 $installed = @(Get-AppxPackage (Get-PilotPackageName))
@@ -35,5 +37,10 @@ if ($installed.Count -ne 1 -or "$($installed[0].Version)" -ne $expected) {
 # Mark this install as the run's, so only this run's scripts upgrade or remove it.
 Complete-PilotInstall $pilot $expected -OnWaiting {
   Write-Host "Windows hasn't created the package's data folder yet. Start SciREPL from the Start menu now (that is step 1 below); this waits up to 10 minutes."
+}
+# After marking, so a mismatch leaves an install this run's cleanup can remove.
+# (The manifest was already checked before the install.)
+if ("$($installed[0].Publisher)" -cne (Get-PilotIdentity).publisher) {
+  throw "The installed package's publisher is '$($installed[0].Publisher)', not this run's '$((Get-PilotIdentity).publisher)'. Run Cleanup.ps1."
 }
 "Installed $expected and marked it as this run's install."

@@ -22,17 +22,30 @@
  *
  * Each package and its build-info.json are then checked (channel `store`, the
  * expected commit, the bundled DOCX library, B newer than A, an MSIX newer
- * than its tree) and copied into <run>\A and <run>\B. Nothing is signed,
- * installed or trusted: those are the PowerShell steps that follow.
+ * than its tree). A goes into <run>\upload, untouched from here on, with its
+ * SHA-256 in <run>\upload\candidate.json; B goes into <run>\B. Nothing is
+ * signed, installed or trusted: those are the PowerShell steps that follow
+ * (step 3 signs a copy of A in <run>\A, never the file in upload).
+ *
+ * Identity: with the Partner Center values in SCIREPL_MSIX_IDENTITY_NAME,
+ * SCIREPL_MSIX_PUBLISHER and SCIREPL_MSIX_PUBLISHER_DISPLAY_NAME, both
+ * packages get the real identity; without them, the placeholder. The values
+ * are recorded in <run>\identity.json, which every later step checks the
+ * packages against. With the real identity, B is built with
+ * SCIREPL_MSIX_UPGRADE_TEST=1 (named -upgrade-test; build-msix.mjs allows
+ * only the version raise to differ from the commit), and A's file in upload
+ * is the one upload candidate, identified by its hash.
  *
  * These are the gates of steps 1 and 2 in docs/WINDOWS_MSIX_PILOT.md, which
  * were run by hand in pilot run 1.
  */
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { msixFileName, resolveIdentity, resolveUpgradeTest, storeVersion } from '../msix-manifest.mjs';
 
 export const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../..', import.meta.url)));
 export const LOCKFILES = ['package-lock.json', 'desktop/electron/package-lock.json'];
@@ -142,9 +155,9 @@ function git(args, cwd) {
 }
 
 /** npm through the npm CLI script that started us, so no shell is needed for npm.cmd. */
-function npm(args, cwd) {
+function npm(args, cwd, extraEnv = {}) {
   const cli = process.env.npm_execpath;
-  const env = childEnv(process.env);
+  const env = { ...childEnv(process.env), ...extraEnv };
   const status = cli && /\.c?js$/i.test(cli)
     ? run(process.execPath, [cli, ...args], { cwd, env })
     // Started with plain node: npm on Windows is npm.cmd, which needs a shell.
@@ -160,7 +173,7 @@ function assertClean(cwd, label, when) {
   if (problem) fail(problem);
 }
 
-function buildPackage(cwd, { bump }) {
+function buildPackage(cwd, { bump, env = {} }) {
   for (const step of buildSteps({ bump })) {
     if (step.lockfiles) {
       const r = git(['diff', '--quiet', '--', ...step.lockfiles], cwd);
@@ -168,36 +181,52 @@ function buildPackage(cwd, { bump }) {
       continue;
     }
     console.log(`\n[pilot] ${path.basename(cwd)}> npm ${step.npm.join(' ')}`);
-    npm(step.npm, cwd);
+    npm(step.npm, cwd, env);
   }
 }
 
-function collect(cwd, dest, { label, commit, olderThan }) {
+function sha256(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex').toUpperCase();
+}
+
+/** What identity.json records: the owner's input, never read back from a package. */
+export function identityRecord(identity) {
+  return {
+    name: identity.name,
+    publisher: identity.publisher,
+    publisherDisplayName: identity.publisherDisplayName,
+    placeholder: identity.placeholder === true,
+  };
+}
+
+function collect(cwd, dest, { label, commit, olderThan, identity, upgradeTest }) {
   const res = path.join(cwd, TREE);
   const infoPath = path.join(res, 'build-info.json');
   if (!existsSync(infoPath)) fail(`${label}: ${infoPath} is missing`);
   const info = JSON.parse(readFileSync(infoPath, 'utf8'));
   const problems = buildInfoProblems(info, { label, commit, olderThan });
   if (!existsSync(path.join(res, DOCX))) problems.push(`${label} has no bundled DOCX library`);
-  const msix = path.join(cwd, 'desktop', 'electron', 'out', `SciREPL-${info.appVersion}.0-x64-local-test.msix`);
+  const msix = path.join(cwd, 'desktop', 'electron', 'out',
+    msixFileName({ version: storeVersion(info.appVersion), placeholder: identity.placeholder, upgradeTest }));
   if (!existsSync(msix)) problems.push(`${label}: ${msix} is missing`);
   else if (statSync(msix).mtimeMs < statSync(infoPath).mtimeMs) problems.push(`${label}: ${msix} is older than its tree`);
   if (problems.length) fail(problems.join('\n  '));
   mkdirSync(dest, { recursive: false });
-  copyFileSync(msix, path.join(dest, path.basename(msix)));
+  const copied = path.join(dest, path.basename(msix));
+  copyFileSync(msix, copied);
   copyFileSync(infoPath, path.join(dest, 'build-info.json'));
   console.log(`\n[pilot] ${label}: ${info.appVersion} from ${info.commit}`);
-  return info;
+  return { info, file: copied, hash: sha256(copied) };
 }
 
 function printPlan(runDir) {
   const src = path.join(runDir, 'upgrade-src');
   console.log(`Package A, in ${REPO_ROOT} at HEAD (must be clean before and after):`);
   for (const s of buildSteps({ bump: false })) console.log(s.npm ? `  npm ${s.npm.join(' ')}` : `  check unchanged: ${s.lockfiles.join(', ')}`);
-  console.log(`  collect into ${path.join(runDir, 'A')}`);
+  console.log(`  collect into ${path.join(runDir, 'upload')} (unsigned, untouched; hash in candidate.json)`);
   console.log(`Package B, in ${src} (git clone -c core.autocrlf=false, checkout --detach <A's commit>):`);
   for (const s of buildSteps({ bump: true })) console.log(s.npm ? `  npm ${s.npm.join(' ')}` : `  check unchanged: ${s.lockfiles.join(', ')}`);
-  console.log(`  collect into ${path.join(runDir, 'B')}`);
+  console.log(`  collect into ${path.join(runDir, 'B')} (with a real identity: built with SCIREPL_MSIX_UPGRADE_TEST=1)`);
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -208,6 +237,10 @@ export function main(argv = process.argv.slice(2)) {
   try {
     if (process.platform !== 'win32') fail('Windows only: the MSIX step needs MakeAppx.exe from the Windows SDK.');
     if (existsSync(runDir)) fail(`${runDir} already exists: use a new folder for each run`);
+    const identity = resolveIdentity(process.env);
+    // Set only for B, below; inherited here it would mislabel A.
+    if (resolveUpgradeTest(process.env)) fail('SCIREPL_MSIX_UPGRADE_TEST is set: unset it; the pilot sets it for B only.');
+    console.log(`[pilot] identity: ${identity.name} / ${identity.publisher}${identity.placeholder ? ' (placeholder: local test only)' : ''}`);
     const head = git(['rev-parse', 'HEAD'], REPO_ROOT);
     if (head.status !== 0) fail('git rev-parse HEAD failed: run this from a git clone');
     const commit = head.stdout.trim();
@@ -217,16 +250,36 @@ export function main(argv = process.argv.slice(2)) {
     // A's setup and build must not have changed tracked or unignored files.
     assertClean(REPO_ROOT, "A's", 'after the build');
     mkdirSync(runDir, { recursive: true });
-    const a = collect(REPO_ROOT, path.join(runDir, 'A'), { label: 'A', commit });
+    writeFileSync(path.join(runDir, 'identity.json'), `${JSON.stringify(identityRecord(identity), null, 2)}\n`);
+    // A's unsigned package is the upload candidate (for a real identity): it
+    // stays in upload\ untouched; step 3 signs a copy.
+    const up = collect(REPO_ROOT, path.join(runDir, 'upload'), { label: 'A', commit, identity, upgradeTest: false });
+    const a = up.info;
+    mkdirSync(path.join(runDir, 'A'));
+    copyFileSync(path.join(runDir, 'upload', 'build-info.json'), path.join(runDir, 'A', 'build-info.json'));
+    writeFileSync(path.join(runDir, 'upload', 'candidate.json'), `${JSON.stringify({
+      file: path.basename(up.file),
+      sha256: up.hash,
+      commit: a.commit,
+      appVersion: a.appVersion,
+      identity: identityRecord(identity),
+      uploadable: !identity.placeholder,
+    }, null, 2)}\n`);
 
     const src = path.join(runDir, 'upgrade-src');
     // LF checkout, like A's: Git for Windows defaults to core.autocrlf=true.
     if (git(['clone', '--quiet', '-c', 'core.autocrlf=false', REPO_ROOT, src], REPO_ROOT).status !== 0) fail('git clone failed');
     if (git(['-C', src, 'checkout', '--quiet', '--detach', a.commit], REPO_ROOT).status !== 0) fail(`checkout of ${a.commit} failed`);
-    buildPackage(src, { bump: true });
-    collect(src, path.join(runDir, 'B'), { label: 'B', commit: a.commit, olderThan: a.appVersion });
+    const upgradeTest = !identity.placeholder;
+    buildPackage(src, { bump: true, env: upgradeTest ? { SCIREPL_MSIX_UPGRADE_TEST: '1' } : {} });
+    const b = collect(src, path.join(runDir, 'B'), { label: 'B', commit: a.commit, olderThan: a.appVersion, identity, upgradeTest });
 
-    console.log(`\n[pilot] Packages A and B are in ${runDir}. ${src} can be deleted after the run.`);
+    console.log(`\n[pilot] A (unsigned): ${up.file}\n        SHA-256 ${up.hash}`);
+    console.log(`[pilot] B (unsigned): ${b.file}\n        SHA-256 ${b.hash}`);
+    console.log(identity.placeholder
+      ? '[pilot] Placeholder identity: neither package can be uploaded.'
+      : `[pilot] Upload candidate: ${up.file} (SHA-256 above, also in upload\\candidate.json). Never upload B.`);
+    console.log(`[pilot] ${src} can be deleted after the run.`);
     return 0;
   } catch (e) {
     if (!e.pilot) throw e;

@@ -747,3 +747,8 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
 - Listing: screenshots, privacy and support URLs, descriptions, reviewer
   notes (offline bundled kernels; optional downloads behind prompts; data
   removed on uninstall).
+- Before submitting, open the privacy URL the submission preview actually
+  links and check it matches the Windows build. The indexed public Free
+  privacy policy still described DOCX export as a CDN download when last
+  checked; the Windows build bundles the DOCX library, and the native
+  **Runtimes → Clear downloaded runtimes** action should be described too.

@@ -12,6 +12,13 @@ upgrade through step 9 and cleanup. Results are in
 blocks, which stay as the reference. If a script stops, fix the script, not
 the gate.
 
+**Changed since those runs, not yet run on Windows** (unit tests only):
+step 1–2's `upload` folder and `identity.json`, step 3's identity checks and
+signed copy of A, the identity checks in steps 6 and 8, and the whole
+real-identity path (see **With the Partner Center identity** below). The next
+placeholder run is the first Windows run of these; rehearse the real-identity
+path with a made-up identity before the first real one.
+
 ## Before you start
 
 - **Windows 10 or 11 x64**, with the **Windows SDK** (MakeAppx, signtool) and
@@ -59,8 +66,12 @@ minutes:
 - Both lockfiles must stay unchanged by the setup, and the Electron lockfile
   by the build.
 - Each package must be channel `store`, built from the expected commit, with
-  the bundled DOCX library, and B must be newer than A. The MSIX and its
-  `build-info.json` are copied into `$run\A` and `$run\B`.
+  the bundled DOCX library, and B must be newer than A.
+- A's MSIX goes into `$run\upload`, with its SHA-256 in
+  `$run\upload\candidate.json`, and is never changed after that. B's goes into
+  `$run\B`. The identity used is recorded in `$run\identity.json`; every later
+  step checks the packages against it. Both packages' hashes are printed at
+  the end.
 
 Add `--dry-run` to print the plan without building. The packaged app opens
 and closes during the build: that is the packaged tests.
@@ -71,11 +82,20 @@ and closes during the build: that is the packaged tests.
 & "$pilot\Step3-Sign.ps1" -Run $run
 ```
 
-Creates a self-signed certificate `CN=SciREPL Local Test`, trusts it in
-`LocalMachine\TrustedPeople` (never Trusted Root), signs both packages, and
-requires `signtool verify /pa` and the signer's thumbprint to match. The
-thumbprint goes in `$run\thumbprint.txt` and the hashes in
-`signed-packages.csv`.
+First checks, before creating or signing anything, that the file in
+`$run\upload` still has the hash recorded at build time, and that both
+packages' manifests carry the run's package name and publisher
+(`identity.json`), x64, and their own build versions, with B newer than A.
+
+Then creates a self-signed certificate whose subject is the run's publisher
+(`CN=SciREPL Local Test` for the placeholder), trusts it in
+`LocalMachine\TrustedPeople` (never Trusted Root), signs a **copy** of A in
+`$run\A` and package B in place, and requires `signtool verify /pa` and the
+signer's thumbprint to match. The thumbprint goes in `$run\thumbprint.txt`;
+`signed-packages.csv` records, for A and B, the unsigned and the signed
+SHA-256. Finally it checks the file in `upload` again: it must be unchanged.
+WACK and the installs use the signed copies; the unsigned A is what would be
+uploaded.
 
 ## 4. Portable baseline (normal window)
 
@@ -189,13 +209,58 @@ cleanup of an old run can't uninstall a later pilot and its test notebook.
 If you have checked that the installed pilot is yours to remove, remove it
 by hand with the block guide's cleanup. Keep `$run` as the record; `$run\upgrade-src` can be deleted.
 
+## With the Partner Center identity
+
+Only once the owner has reserved the name in Partner Center (Product
+identity page). In the window used for step 1–2, before the build:
+
+```powershell
+$env:SCIREPL_MSIX_IDENTITY_NAME = '<Package/Identity/Name>'
+$env:SCIREPL_MSIX_PUBLISHER = '<Package/Identity/Publisher, starting CN=>'
+$env:SCIREPL_MSIX_PUBLISHER_DISPLAY_NAME = '<Package/Properties/PublisherDisplayName>'
+npm run pilot:packages -- --run $run
+```
+
+Don't commit these values. The later steps need no environment: they read
+`$run\identity.json`. What changes:
+
+- **A** must come from a clean checkout at a pinned commit (build-msix.mjs
+  refuses uncommitted changes for a real identity). Its unsigned file in
+  `$run\upload` is the **upload candidate**, identified by the SHA-256 in
+  `candidate.json`, not by its name.
+- **B** is built with `SCIREPL_MSIX_UPGRADE_TEST=1`, which the pilot sets for
+  B only (it refuses to start if the variable is already set). build-msix.mjs
+  then accepts B's checkout only if it differs from A's commit in nothing but
+  the scripted version raise: `package.json` identical except a higher
+  `version`, `package-lock.json` identical except its root version, and the
+  two notice files identical once the new version is written back as the old
+  one. Any other change, including an unrelated edit to `package.json` or the
+  lockfile, stops the build. B's file is named `-upgrade-test` and stays out
+  of `upload`. The suffix warns people; the recorded hash is the guard.
+  **Never upload B.**
+- Step 3 signs test copies with a self-signed certificate whose subject is
+  the Partner Center publisher, so Windows accepts them locally. This is only
+  for the local install. The Store signs the submitted package; no paid
+  certificate is needed.
+- Steps 6 and 8 check the identity of the package they install, and step 6
+  checks the installed package's publisher.
+- Cleanup's guard is unchanged: it removes the package only if its marker
+  carries this run's RunId. That matters more here, since a Store-installed
+  SciREPL would have the same package family; steps 5 and 6 also refuse to
+  start while any package with that name is installed.
+
+Upload exactly the file in `$run\upload`, after checking its SHA-256 against
+`candidate.json` and the hash recorded with the run's WACK and install
+results.
+
 ## Recording the run
 
 Add a **Pilot run N** section to [WINDOWS_MSIX_PILOT.md](WINDOWS_MSIX_PILOT.md)
 in the same form as run 1: the machine and tools, each step's result, failed
 optional WACK tests, how the machine went offline, both DOCX results, the
-Store profile path, the signed package hashes, and anything that stopped a
-script and how it was fixed.
+Store profile path, the identity (placeholder or real), the unsigned and signed
+package hashes from `signed-packages.csv`, and anything that stopped a script
+and how it was fixed.
 
 ## What differs from the pasted blocks
 
@@ -218,3 +283,6 @@ script and how it was fixed.
 - Cleanup removes the package only when it is this run's install; the block
   guide's cleanup removes any installed pilot package.
 - Cleanup skips a certificate entry that is already gone, so it can be rerun.
+- The identity comes from the run's `identity.json`, not a constant; step 3
+  checks both manifests against it and signs a copy of A, leaving the unsigned
+  upload candidate untouched.

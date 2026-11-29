@@ -48,6 +48,80 @@ $s = Get-WackSummary ([xml]'<REPORT><REQUIREMENTS /></REPORT>')
 Out-Check 'WACK: a report without OVERALL_RESULT gives an empty result (the gate fails closed)' ($s.Overall -eq '') $s.Overall
 
 
+# Identity: the run's identity.json, the package manifests and the upload
+# candidate's recorded hash.
+$itmp = Join-Path ([IO.Path]::GetTempPath()) "pilot-id-$([guid]::NewGuid())"
+try {
+  $real = [pscustomobject]@{ name = '12345Example.SciREPL'; publisher = 'CN=00000000-1111-2222-3333-444444444444'; publisherDisplayName = 'Example'; placeholder = $false }
+  Out-Check 'identity: a valid record has no problem' ($null -eq (Get-IdentityRecordProblem $real))
+  Out-Check 'identity: a publisher without CN= is refused' ($null -ne (Get-IdentityRecordProblem ([pscustomobject]@{ name = 'A.B'; publisher = 'Example'; placeholder = $false })))
+  Out-Check 'identity: a record that does not say whether it is the placeholder is refused' ($null -ne (Get-IdentityRecordProblem ([pscustomobject]@{ name = 'A.B'; publisher = 'CN=x' })))
+
+  function New-IdRun([string]$Name, [object]$Identity) {
+    $d = Join-Path $itmp $Name
+    foreach ($sub in 'A', 'B', 'upload') { New-Item -ItemType Directory -Force (Join-Path $d $sub) | Out-Null }
+    if ($Identity) { $Identity | ConvertTo-Json | Set-Content (Join-Path $d 'identity.json') }
+    '{"appVersion":"1.5.0"}' | Set-Content (Join-Path $d 'A/build-info.json')
+    '{"appVersion":"1.5.1"}' | Set-Content (Join-Path $d 'B/build-info.json')
+    $d
+  }
+  function New-FakeMsix([string]$Path, [string]$Name, [string]$Publisher, [string]$Version, [string]$Arch = 'x64') {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::Open($Path, 'Create')
+    try {
+      $w = New-Object IO.StreamWriter($zip.CreateEntry('AppxManifest.xml').Open())
+      try {
+        $w.Write("<?xml version=`"1.0`" encoding=`"utf-8`"?><Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"$Name`" Publisher=`"$Publisher`" Version=`"$Version`" ProcessorArchitecture=`"$Arch`" /></Package>")
+      } finally { $w.Dispose() }
+    } finally { $zip.Dispose() }
+    Get-Item $Path
+  }
+
+  $legacy = New-IdRun 'legacy' $null
+  Remove-Item (Join-Path $legacy 'upload') -Recurse   # runs 1-5 had no upload\
+  Resolve-PilotRun $legacy | Out-Null
+  Out-Check 'identity: a run without identity.json uses the placeholder' ((Get-PilotPackageName) -eq 'SciREPL.FreePilot.LocalTest' -and (Get-PilotIdentity).placeholder -eq $true)
+  $noId = New-IdRun 'no-identity' $null   # has upload\ (new layout) but no identity.json
+  $threw = $false; try { Resolve-PilotRun $noId | Out-Null } catch { $threw = $_.Exception.Message -match 'identity.json' }
+  Out-Check 'identity: a run with upload\ but no identity.json is refused, not treated as the placeholder' $threw
+  Remove-Item (Join-Path $noId 'upload') -Recurse
+  $runR = New-IdRun 'real' $real
+  Resolve-PilotRun $runR | Out-Null
+  Out-Check "identity: a run's identity.json sets the package name every step uses" ((Get-PilotPackageName) -eq '12345Example.SciREPL' -and (Get-PilotIdentity).publisher -eq $real.publisher)
+  $bad = New-IdRun 'bad' ([pscustomobject]@{ name = 'A.B'; publisher = 'nope'; placeholder = $false })
+  $threw = $false; try { Resolve-PilotRun $bad | Out-Null } catch { $threw = $true }
+  Out-Check 'identity: an invalid identity.json stops the step' $threw
+  Resolve-PilotRun $runR | Out-Null
+
+  $aFile = New-FakeMsix (Join-Path $runR 'upload/SciREPL-1.5.0.0-x64.msix') $real.name $real.publisher '1.5.0.0'
+  $m = Read-MsixIdentity $aFile.FullName
+  Out-Check 'manifest: the identity is read from the package' ($m.Name -eq $real.name -and $m.Publisher -eq $real.publisher -and $m.Version -eq '1.5.0.0' -and $m.Architecture -eq 'x64') "$($m | ConvertTo-Json -Compress)"
+  Out-Check 'manifest: a package matching the run identity, version and x64 passes' ((@(Get-PackageIdentityProblem -Manifest $m -Identity $real -Version '1.5.0.0' -Label A)).Count -eq 0)
+  $p = @(Get-PackageIdentityProblem -Manifest ([pscustomobject]@{ Name = $real.name; Publisher = 'CN=SciREPL Local Test'; Version = '1.5.0.0'; Architecture = 'x64' }) -Identity $real -Version '1.5.0.0' -Label A)
+  Out-Check 'manifest: another publisher is refused' ($p.Count -eq 1 -and $p[0] -match 'publisher') ($p -join '; ')
+  $p = @(Get-PackageIdentityProblem -Manifest ([pscustomobject]@{ Name = $real.name.ToLower(); Publisher = $real.publisher; Version = '1.5.0.0'; Architecture = 'arm64' }) -Identity $real -Version '1.5.1.0' -Label B)
+  Out-Check 'manifest: name case, architecture and version are each checked' ($p.Count -eq 3) ($p -join '; ')
+  $bFile = New-FakeMsix (Join-Path $runR 'B/SciREPL-1.5.1.0-x64-upgrade-test.msix') $real.name 'CN=Someone Else' '1.5.1.0'
+  $threw = $false; try { Assert-PilotPackageIdentity $runR B $bFile.FullName | Out-Null } catch { $threw = $true }
+  Out-Check "manifest: B with another publisher fails the run's check" $threw
+  Out-Check "manifest: A passes the run's check against its build version" ((Assert-PilotPackageIdentity $runR A $aFile.FullName).Version -eq '1.5.0.0')
+
+  $hash = (Get-FileHash $aFile.FullName -Algorithm SHA256).Hash
+  [pscustomobject]@{ file = $aFile.Name; sha256 = $hash; uploadable = $true } | ConvertTo-Json | Set-Content (Join-Path $runR 'upload/candidate.json')
+  Out-Check 'upload: the candidate with its recorded hash is found' ((Get-PilotUploadCandidate $runR).Hash -eq $hash)
+  $threw = $false; try { Get-PilotPackage $runR A | Out-Null } catch { $threw = $_.Exception.Message -match 'Step3' }
+  Out-Check 'upload: before step 3, A has no test copy and the steps say so' $threw
+  [IO.File]::AppendAllText($aFile.FullName, 'x')
+  $threw = $false; try { Get-PilotUploadCandidate $runR | Out-Null } catch { $threw = $_.Exception.Message -match 'recorded at build time' }
+  Out-Check 'upload: a candidate whose bytes changed is refused' $threw
+  Copy-Item $bFile.FullName (Join-Path $runR 'upload/other.msix')
+  $threw = $false; try { Get-PilotUploadCandidate $runR | Out-Null } catch { $threw = $true }
+  Out-Check 'upload: a second package in upload is refused' $threw
+  Resolve-PilotRun $legacy | Out-Null   # back to the placeholder for the ownership checks below
+} finally {
+  Remove-Item $itmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # Install ownership. Get-AppxPackage and Remove-AppxPackage are stand-ins
 # defined here (the real ones exist only on Windows); %LOCALAPPDATA% points at
 # a temporary folder.

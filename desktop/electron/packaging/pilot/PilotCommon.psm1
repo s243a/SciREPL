@@ -7,9 +7,18 @@
 
 $ErrorActionPreference = 'Stop'
 
-$script:PackageName = 'SciREPL.FreePilot.LocalTest'
+# The placeholder identity. A run folder's identity.json (written by
+# build-pilot-packages.mjs from the owner's SCIREPL_MSIX_* values) replaces it
+# when Resolve-PilotRun loads the run; runs built before identity.json existed
+# keep the placeholder.
+$script:PlaceholderIdentity = [pscustomobject]@{
+  name = 'SciREPL.FreePilot.LocalTest'; publisher = 'CN=SciREPL Local Test'; placeholder = $true
+}
+$script:Identity = $script:PlaceholderIdentity
+$script:PackageName = $script:Identity.name
 
 function Get-PilotPackageName { $script:PackageName }
+function Get-PilotIdentity { $script:Identity }
 
 # PowerShell 7 can't load the Appx module natively; use the Windows PowerShell
 # one. -Global so the commands are visible to the calling script.
@@ -19,19 +28,105 @@ function Initialize-PilotAppx {
   }
 }
 
+# Pure: why an identity record can't be used, or $null.
+function Get-IdentityRecordProblem {
+  param([object]$Record)
+  if (-not $Record) { return 'identity.json is empty' }
+  if ("$($Record.name)" -notmatch '^[A-Za-z0-9.-]{3,50}$' -or "$($Record.name)".EndsWith('.')) { return "identity.json has an invalid package name '$($Record.name)'" }
+  if ("$($Record.publisher)" -notmatch '^CN=') { return "identity.json has an invalid publisher '$($Record.publisher)'" }
+  if ($Record.placeholder -isnot [bool]) { return 'identity.json does not say whether the identity is the placeholder' }
+  $null
+}
+
+# Loads the run's identity: every later check compares against it.
 function Resolve-PilotRun {
   param([Parameter(Mandatory)][string]$Run)
   if (-not (Test-Path -LiteralPath $Run -PathType Container)) {
     throw "Run folder $Run does not exist: build the packages first (npm run pilot:packages -- --run $Run)."
   }
-  (Resolve-Path -LiteralPath $Run).Path
+  $path = (Resolve-Path -LiteralPath $Run).Path
+  $file = Join-Path $path 'identity.json'
+  if (Test-Path -LiteralPath $file -PathType Leaf) {
+    $record = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $problem = Get-IdentityRecordProblem $record
+    if ($problem) { throw "$problem ($file)." }
+    $script:Identity = $record
+  } elseif (Test-Path -LiteralPath (Join-Path $path 'upload')) {
+    # Every run built with upload\ also has identity.json; without it, falling
+    # back to the placeholder name would point cleanup at the wrong package.
+    throw "$path has upload\ but no identity.json: the run's identity is unknown."
+  } else {
+    $script:Identity = $script:PlaceholderIdentity
+  }
+  $script:PackageName = $script:Identity.name
+  $path
 }
 
+# A or B as installed and tested: for A, the test-signed copy that step 3
+# makes in <run>\A (the unsigned original stays in <run>\upload).
 function Get-PilotPackage {
   param([Parameter(Mandatory)][string]$RunPath, [Parameter(Mandatory)][ValidateSet('A', 'B')][string]$Which)
-  $m = @(Get-ChildItem (Join-Path $RunPath "$Which\*.msix"))
+  $m = @(Get-ChildItem -LiteralPath (Join-Path $RunPath $Which) -Filter '*.msix' -File)
+  if ($m.Count -eq 0 -and $Which -eq 'A' -and (Test-Path -LiteralPath (Join-Path $RunPath 'upload'))) {
+    throw 'A has no signed test copy yet: run Step3-Sign.ps1 first.'
+  }
   if ($m.Count -ne 1) { throw "Expected one package in $Which; found $($m.Count)." }
   $m[0]
+}
+
+# The upload candidate: A's unsigned package and its record. Fails unless the
+# file still has the hash recorded at build time.
+function Get-PilotUploadCandidate {
+  param([Parameter(Mandatory)][string]$RunPath)
+  $dir = Join-Path $RunPath 'upload'
+  $record = Read-PilotJson (Join-Path $dir 'candidate.json')
+  if (-not $record) { throw "No upload\candidate.json in $RunPath (runs built before it existed signed A in place)." }
+  $m = @(Get-ChildItem -LiteralPath $dir -Filter '*.msix' -File)
+  if ($m.Count -ne 1 -or $m[0].Name -ne $record.file) { throw "upload\ must hold exactly $($record.file); found [$($m.Name -join ', ')]." }
+  $hash = (Get-FileHash -LiteralPath $m[0].FullName -Algorithm SHA256).Hash
+  if ($hash -ne $record.sha256) { throw "upload\$($record.file) has SHA-256 $hash, not the $($record.sha256) recorded at build time." }
+  [pscustomobject]@{ File = $m[0]; Record = $record; Hash = $hash }
+}
+
+# AppxManifest.xml's Identity element from a package file.
+function Read-MsixIdentity {
+  param([Parameter(Mandatory)][string]$Path)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+  try {
+    $entry = $zip.GetEntry('AppxManifest.xml')
+    if (-not $entry) { throw "$Path has no AppxManifest.xml." }
+    $reader = New-Object IO.StreamReader($entry.Open())
+    try { $xml = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
+  } finally { $zip.Dispose() }
+  $id = $xml.Package.Identity
+  [pscustomobject]@{
+    Name = "$($id.Name)"; Publisher = "$($id.Publisher)"; Version = "$($id.Version)"
+    Architecture = "$($id.ProcessorArchitecture)"
+  }
+}
+
+# Pure: how a package's manifest identity differs from what the run expects
+# (the owner's identity, this package's build version, x64), or none.
+function Get-PackageIdentityProblem {
+  param([object]$Manifest, [object]$Identity, [string]$Version, [string]$Label)
+  $problems = @()
+  if ($Manifest.Name -cne $Identity.name) { $problems += "$Label is named '$($Manifest.Name)', not '$($Identity.name)'" }
+  if ($Manifest.Publisher -cne $Identity.publisher) { $problems += "$Label has publisher '$($Manifest.Publisher)', not '$($Identity.publisher)'" }
+  if ($Manifest.Version -ne $Version) { $problems += "$Label is version $($Manifest.Version), not $Version" }
+  if ($Manifest.Architecture -ne 'x64') { $problems += "$Label is for '$($Manifest.Architecture)', not x64" }
+  $problems
+}
+
+# Checks a package file against the run's identity and the build version of A
+# or B. Before signing (step 3) and before each install (steps 6 and 8).
+function Assert-PilotPackageIdentity {
+  param([Parameter(Mandatory)][string]$RunPath, [Parameter(Mandatory)][ValidateSet('A', 'B')][string]$Which, [Parameter(Mandatory)][string]$Path)
+  $version = "$((Get-PilotBuildInfo $RunPath $Which).appVersion).0"
+  $manifest = Read-MsixIdentity $Path
+  $problems = @(Get-PackageIdentityProblem -Manifest $manifest -Identity $script:Identity -Version $version -Label $Which)
+  if ($problems.Count) { throw ($problems -join '; ') }
+  $manifest
 }
 
 function Get-PilotBuildInfo {

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReporter } from './reporter.mjs';
 import {
-  parseArgs, buildSteps, compareVersions, buildInfoProblems, childEnv, dirtyProblem, LOCKFILES,
+  parseArgs, buildSteps, compareVersions, buildInfoProblems, childEnv, dirtyProblem, identityRecord, LOCKFILES,
 } from '../packaging/pilot/build-pilot-packages.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -117,6 +117,24 @@ export default async function run() {
       && (read('Step8-UpgradeB.ps1').match(/Assert-PilotOwnsInstall \$pilot/g) || []).length === 2
       && /if \(\$before -ne \$a\)/.test(read('Step8-UpgradeB.ps1'))
       && read('Step8-UpgradeB.ps1').indexOf('$before -ne $a') < read('Step8-UpgradeB.ps1').indexOf('Add-AppxPackage'));
+
+  // Real identity: the upload candidate is never signed or replaced.
+  const step3 = read('Step3-Sign.ps1');
+  r.log('step 3 checks both packages against the run identity before creating a certificate',
+    step3.indexOf('Assert-PilotPackageIdentity $pilot A') > 0 && step3.indexOf('Assert-PilotPackageIdentity $pilot B') > 0
+      && step3.indexOf('Assert-PilotPackageIdentity $pilot B') < step3.indexOf('New-SelfSignedCertificate'));
+  r.log("step 3 signs a copy of A, never the file in upload, and rechecks the candidate's hash afterwards",
+    /Copy-Item -LiteralPath \$candidate\.File\.FullName -Destination \$aCopy/.test(step3)
+      && !/sign [^\n]*\$candidate/.test(step3) && /Get-PilotUploadCandidate \$pilot \| Out-Null\s*\n"Signed/.test(step3));
+  r.log("the test certificate's subject is the run's publisher", /-Subject \$identity\.publisher/.test(step3) && !/SciREPL Local Test/.test(step3));
+  r.log('steps 6 and 8 check the package identity before installing',
+    ['Step6-InstallA.ps1', 'Step8-UpgradeB.ps1'].every((f) => {
+      const t = read(f); const i = t.indexOf('Assert-PilotPackageIdentity'); return i > 0 && i < t.indexOf('Add-AppxPackage');
+    }));
+  const rec = identityRecord({ name: 'N.A', publisher: 'CN=x', publisherDisplayName: 'D', placeholder: false, extra: 1 });
+  r.log('identity.json records exactly the owner-supplied identity',
+    JSON.stringify(rec) === '{"name":"N.A","publisher":"CN=x","publisherDisplayName":"D","placeholder":false}', JSON.stringify(rec));
+  r.log('--dry-run names the upload folder', /upload/.test(dry.stdout));
 
   // PowerShell itself, when available.
   const pwsh = process.env.SCIREPL_PWSH || 'pwsh';
