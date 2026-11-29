@@ -106,6 +106,52 @@ function Read-MsixIdentity {
   }
 }
 
+# SHA-256 of one file inside a package (AppxBlockMap.xml: the per-file hashes
+# of the payload, unchanged by signing and installed as-is).
+function Get-MsixEntryHash {
+  param([Parameter(Mandatory)][string]$Path, [string]$Entry = 'AppxBlockMap.xml')
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+  try {
+    $e = $zip.GetEntry($Entry)
+    if (-not $e) { throw "$Path has no $Entry." }
+    $stream = $e.Open()
+    try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+  } finally { $zip.Dispose() }
+}
+
+# signed.json: written by step 3 only after both packages are signed,
+# verified and the upload candidate rechecked. Steps 5, 6, 8 and cleanup
+# require it, so a partial step 3 leaves nothing they will use.
+function Get-PilotSigningRecord {
+  param([Parameter(Mandatory)][string]$RunPath)
+  $record = Read-PilotJson (Join-Path $RunPath 'signed.json')
+  if (-not $record -or $record.complete -ne $true -or -not $record.A -or -not $record.B) { return $null }
+  $record
+}
+
+# A or B as signed by step 3, re-hashed now: the file used must be the one
+# step 3 signed and recorded. Call immediately before WACK, install or upgrade.
+function Get-PilotSignedPackage {
+  param([Parameter(Mandatory)][string]$RunPath, [Parameter(Mandatory)][ValidateSet('A', 'B')][string]$Which)
+  $record = Get-PilotSigningRecord $RunPath
+  if (-not $record) { throw 'This run has no complete signing record (signed.json): run Step3-Sign.ps1 to the end, in a new run folder if it stopped.' }
+  $entry = $record.$Which
+  if ("$($entry.dir)" -ne $Which -or "$($entry.name)" -notmatch '^[^\\/]+\.msix$') { throw "signed.json has an invalid entry for $Which." }
+  $path = Join-Path (Join-Path $RunPath $entry.dir) $entry.name
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$Which's signed package $path is missing." }
+  $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+  if ($hash -ne $entry.sha256) { throw "$path has SHA-256 $hash, not the $($entry.sha256) step 3 signed." }
+  Get-Item -LiteralPath $path
+}
+
+# SHA-256 of an installed package's AppxBlockMap.xml, or $null if unreadable.
+function Get-InstalledBlockMapHash {
+  param([object]$Package)
+  if (-not $Package -or -not "$($Package.InstallLocation)") { return $null }
+  try { (Get-FileHash -LiteralPath (Join-Path "$($Package.InstallLocation)" 'AppxBlockMap.xml') -Algorithm SHA256 -ErrorAction Stop).Hash } catch { $null }
+}
+
 # Pure: how a package's manifest identity differs from what the run expects
 # (the owner's identity, this package's build version, x64), or none.
 function Get-PackageIdentityProblem {
@@ -214,16 +260,41 @@ function Get-PilotInstallRecord {
 
 # Pure: why the installed package can't be shown to be this run's install, or
 # $null when it can. Inputs: the run's install record, the installed
-# package's family name, and the marker read from its data folder.
+# package's family name, the marker read from its data folder, the installed
+# package, the hash of its installed AppxBlockMap.xml, and the run's signing
+# record.
+#
+# The marker lives in the data folder, which a same-family upgrade keeps, so
+# it proves the profile is this run's, not the package. A later install of
+# the same family (a Store install, or another build) inherits it. So the
+# package itself must also be this run's: signed the way step 6 recorded for
+# its own install (never Store), with the payload of this run's A or B. The
+# block map can't tell a Store copy of the same build from the pilot's
+# (signing doesn't change it); the signature kind does.
 function Get-InstallOwnershipProblem {
-  param([object]$Record, [string]$FamilyName, [object]$Marker)
+  param([object]$Record, [string]$FamilyName, [object]$Marker, [object]$Package, [string]$BlockMapHash, [object]$Signing)
   if (-not $Record) { return 'this run has no install-record.json (Step6-InstallA.ps1 writes it)' }
   if (-not $Record.RunId) { return 'the install record has no RunId' }
   if ("$($Record.FamilyName)" -ne $FamilyName) { return "family $FamilyName, recorded $($Record.FamilyName)" }
   if ($Record.Marked -ne $true) { return 'the install record is not marked' }
   if (-not $Marker) { return 'its data folder has no pilot marker' }
   if ("$($Marker.RunId)" -ne "$($Record.RunId)") { return "it is marked by another run ($($Marker.Run), RunId $($Marker.RunId))" }
+  $kind = "$($Package.SignatureKind)"
+  if (-not $kind) { return 'Windows reports no signature kind for it' }
+  if ($kind -eq 'Store') { return 'it is a Store install, not a local test install' }
+  if (-not "$($Record.SignatureKind)") { return 'the install record has no signature kind (recorded by step 6 since #157)' }
+  if ($kind -ne "$($Record.SignatureKind)") { return "it is signed as '$kind'; this run's install was '$($Record.SignatureKind)'" }
+  if (-not $Signing) { return 'this run has no complete signing record (signed.json)' }
+  if (-not $BlockMapHash) { return 'its AppxBlockMap.xml could not be read' }
+  if ($BlockMapHash -ne "$($Signing.A.blockMapSha256)" -and $BlockMapHash -ne "$($Signing.B.blockMapSha256)") { return "its contents match neither this run's A nor B" }
   $null
+}
+
+function Get-PilotInstallProblem {
+  param([Parameter(Mandatory)][string]$RunPath, [Parameter(Mandatory)][object]$Package)
+  $marker = Read-PilotJson (Get-PilotMarkerPath $Package.PackageFamilyName)
+  Get-InstallOwnershipProblem -Record (Get-PilotInstallRecord $RunPath) -FamilyName $Package.PackageFamilyName -Marker $marker `
+    -Package $Package -BlockMapHash (Get-InstalledBlockMapHash $Package) -Signing (Get-PilotSigningRecord $RunPath)
 }
 
 # The one installed pilot package, checked to be this run's.
@@ -231,8 +302,7 @@ function Assert-PilotOwnsInstall {
   param([Parameter(Mandatory)][string]$RunPath)
   $installed = @(Get-AppxPackage $script:PackageName)
   if ($installed.Count -ne 1) { throw "Expected one installed pilot package; found $($installed.Count)." }
-  $marker = Read-PilotJson (Get-PilotMarkerPath $installed[0].PackageFamilyName)
-  $problem = Get-InstallOwnershipProblem -Record (Get-PilotInstallRecord $RunPath) -FamilyName $installed[0].PackageFamilyName -Marker $marker
+  $problem = Get-PilotInstallProblem $RunPath $installed[0]
   if ($problem) { throw "The installed pilot package is not shown to be this run's: $problem" }
   $installed[0]
 }
@@ -254,6 +324,10 @@ function Complete-PilotInstall {
     throw "Expected exactly $Version installed; found [$(($installed | ForEach-Object { "$($_.Version)" }) -join ', ')]."
   }
   $family = $installed[0].PackageFamilyName
+  # What Windows reports for this run's own install: step 8 and cleanup
+  # require the installed package to match it.
+  $kind = "$($installed[0].SignatureKind)"
+  if (-not $kind -or $kind -eq 'Store') { throw "The installed package reports signature kind '$kind', not a local test install." }
   $markerPath = Get-PilotMarkerPath $family
   if (-not $markerPath) {
     & $OnWaiting
@@ -271,7 +345,7 @@ function Complete-PilotInstall {
   $runId = [guid]::NewGuid().ToString()
   [pscustomobject]@{ RunId = $runId; Run = $RunPath } | ConvertTo-Json | Set-Content -LiteralPath $markerPath
   [pscustomobject]@{
-    RunId = $runId; Run = $RunPath; FamilyName = $family; Version = $Version; Marked = $true
+    RunId = $runId; Run = $RunPath; FamilyName = $family; Version = $Version; Marked = $true; SignatureKind = $kind
   } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $RunPath 'install-record.json')
 }
 
@@ -282,8 +356,7 @@ function Remove-PilotRunPackage {
   $installed = @(Get-AppxPackage $script:PackageName)
   if ($installed.Count -eq 0) { return $null }
   if ($installed.Count -gt 1) { return "found $($installed.Count) installed pilot packages" }
-  $marker = Read-PilotJson (Get-PilotMarkerPath $installed[0].PackageFamilyName)
-  $problem = Get-InstallOwnershipProblem -Record (Get-PilotInstallRecord $RunPath) -FamilyName $installed[0].PackageFamilyName -Marker $marker
+  $problem = Get-PilotInstallProblem $RunPath $installed[0]
   if ($problem) { return "left $($installed[0].PackageFullName) installed: $problem" }
   Remove-AppxPackage -Package $installed[0].PackageFullName
   $null

@@ -26,7 +26,7 @@ Assert-NoLeftoverData
 Assert-NoRealStoreProfile 'The real %APPDATA% has a SciREPL-Free-Store folder.'
 Assert-PortableUnchanged $pilot 'The portable profile changed since step 4.'
 
-$a = Get-PilotPackage $pilot A
+$a = Get-PilotSignedPackage $pilot A   # the file step 3 signed, re-hashed now
 $report = Join-Path $pilot ('wack-A-{0:yyyyMMdd-HHmmss}.xml' -f (Get-Date))
 if (Test-Path $report) { throw "$report already exists." }
 & $appcert reset

@@ -19,7 +19,9 @@
   modified: its hash must match upload\candidate.json before and after. The
   test signature goes on a copy in <Run>\A. B is signed in place (it is never
   uploaded). <Run>\signed-packages.csv records, for each, the unsigned and
-  signed SHA-256.
+  signed SHA-256. Last of all, <Run>\signed.json records each signed file,
+  its SHA-256 and its block-map hash; steps 5, 6, 8 and cleanup require it,
+  so a step 3 that stopped part-way leaves nothing they will use.
 #>
 param([Parameter(Mandatory)][string]$Run)
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,7 @@ Set-Content "$pilot\thumbprint.txt" $thumb   # Cleanup.ps1 removes only this cer
 Export-Certificate -Cert $cert -FilePath "$pilot\scirepl-test.cer" | Out-Null
 Import-Certificate -FilePath "$pilot\scirepl-test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 
+$signed = @{}
 foreach ($p in @(
     [pscustomobject]@{ Which = 'A'; Path = $aCopy; Unsigned = $candidate.Hash },
     [pscustomobject]@{ Which = 'B'; Path = $b.FullName; Unsigned = $bUnsigned })) {
@@ -68,12 +71,19 @@ foreach ($p in @(
   $signer = (Get-AuthenticodeSignature $p.Path).SignerCertificate
   if (-not $signer -or $signer.Thumbprint -ne $thumb) { throw "$name is signed by '$($signer.Thumbprint)', not the test certificate $thumb." }
   Assert-PilotPackageIdentity $pilot $p.Which $p.Path | Out-Null
+  $signedHash = (Get-FileHash -LiteralPath $p.Path -Algorithm SHA256).Hash
   [pscustomobject]@{
-    Which = $p.Which; UnsignedHash = $p.Unsigned
-    SignedHash = (Get-FileHash -LiteralPath $p.Path -Algorithm SHA256).Hash; Path = $p.Path
+    Which = $p.Which; UnsignedHash = $p.Unsigned; SignedHash = $signedHash; Path = $p.Path
   } | Export-Csv "$pilot\signed-packages.csv" -Append -NoTypeInformation
+  $signed[$p.Which] = [ordered]@{
+    dir = $p.Which; name = $name; sha256 = $signedHash; unsignedSha256 = $p.Unsigned
+    blockMapSha256 = (Get-MsixEntryHash $p.Path)
+  }
 }
 
 # The upload candidate must be byte for byte what was built.
 Get-PilotUploadCandidate $pilot | Out-Null
+# Only now: the record later steps require.
+[ordered]@{ complete = $true; thumbprint = $thumb; A = $signed['A']; B = $signed['B'] } |
+  ConvertTo-Json | Set-Content -LiteralPath "$pilot\signed.json"
 "Signed and verified test copies with $thumb. Upload candidate unchanged: $($candidate.File.FullName) (SHA-256 $($candidate.Hash))"

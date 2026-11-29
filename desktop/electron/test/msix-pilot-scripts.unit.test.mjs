@@ -125,7 +125,12 @@ export default async function run() {
       && step3.indexOf('Assert-PilotPackageIdentity $pilot B') < step3.indexOf('New-SelfSignedCertificate'));
   r.log("step 3 signs a copy of A, never the file in upload, and rechecks the candidate's hash afterwards",
     /Copy-Item -LiteralPath \$candidate\.File\.FullName -Destination \$aCopy/.test(step3)
-      && !/sign [^\n]*\$candidate/.test(step3) && /Get-PilotUploadCandidate \$pilot \| Out-Null\s*\n"Signed/.test(step3));
+      && !/sign [^\n]*\$candidate/.test(step3)
+      && step3.lastIndexOf('Get-PilotUploadCandidate $pilot | Out-Null') > step3.lastIndexOf('signtool.FullName sign'));
+  r.log('step 3 writes signed.json last, after the candidate recheck',
+    step3.indexOf('signed.json"') > step3.lastIndexOf('Get-PilotUploadCandidate $pilot | Out-Null'));
+  r.log('steps 5, 6 and 8 use the hash-checked signed package, never a folder lookup',
+    ['Step5-Wack.ps1', 'Step6-InstallA.ps1', 'Step8-UpgradeB.ps1'].every((f) => /Get-PilotSignedPackage \$pilot [AB]/.test(read(f)) && !/Get-PilotPackage /.test(read(f))));
   r.log("the test certificate's subject is the run's publisher", /-Subject \$identity\.publisher/.test(step3) && !/SciREPL Local Test/.test(step3));
   r.log('steps 6 and 8 check the package identity before installing',
     ['Step6-InstallA.ps1', 'Step8-UpgradeB.ps1'].every((f) => {

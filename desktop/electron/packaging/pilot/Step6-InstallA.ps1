@@ -25,7 +25,7 @@ Assert-NoRealStoreProfile 'A SciREPL-Free-Store folder appeared in the real %APP
 Assert-PortableUnchanged $pilot 'The portable profile changed before install (during WACK?).'
 
 $expected = "$((Get-PilotBuildInfo $pilot A).appVersion).0"
-$a = Get-PilotPackage $pilot A
+$a = Get-PilotSignedPackage $pilot A   # the file step 3 signed, re-hashed now
 Assert-PilotPackageIdentity $pilot A $a.FullName | Out-Null   # the run's identity, x64, A's version
 Add-AppxPackage $a.FullName
 # Check the result rather than trusting error propagation through the

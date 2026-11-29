@@ -13,11 +13,15 @@ blocks, which stay as the reference. If a script stops, fix the script, not
 the gate.
 
 **Changed since those runs, not yet run on Windows** (unit tests only):
-step 1–2's `upload` folder and `identity.json`, step 3's identity checks and
-signed copy of A, the identity checks in steps 6 and 8, and the whole
-real-identity path (see **With the Partner Center identity** below). The next
-placeholder run is the first Windows run of these; rehearse the real-identity
-path with a made-up identity before the first real one.
+step 1–2's `upload` folder and `identity.json`, packaging only tracked web
+files and inventoried bundles, step 3's identity checks, signed copy of A and
+`signed.json`, the signed-hash checks in steps 5, 6 and 8, the stricter
+ownership check in step 8 and cleanup, and the whole real-identity path (see
+**With the Partner Center identity** below). The next placeholder run is the
+first Windows run of these; then rehearse the real-identity path with a
+made-up identity. Run both in a **disposable Windows account or VM**: the
+ownership check reads the installed package's signature kind and block map,
+which Windows behaviour the unit tests can only imitate.
 
 ## Before you start
 
@@ -94,8 +98,11 @@ Then creates a self-signed certificate whose subject is the run's publisher
 signer's thumbprint to match. The thumbprint goes in `$run\thumbprint.txt`;
 `signed-packages.csv` records, for A and B, the unsigned and the signed
 SHA-256. Finally it checks the file in `upload` again: it must be unchanged.
-WACK and the installs use the signed copies; the unsigned A is what would be
-uploaded.
+Only then does it write `$run\signed.json`: each signed file, its SHA-256
+and its block-map hash. Steps 5, 6 and 8 use a package only through that
+record, re-hashing the file immediately before WACK, install or upgrade, so a
+replaced file or a step 3 that stopped part-way stops them. WACK and the
+installs use the signed copies; the unsigned A is what would be uploaded.
 
 ## 4. Portable baseline (normal window)
 
@@ -202,10 +209,15 @@ inviting testers** now: cleanup uninstalls the app.
 
 Removes the package (and with it `store-canary`) and this run's certificate,
 then checks that the package, its data folder and both certificate entries
-are gone. It removes the package only if its marker carries this run's
-RunId. A package from another run, or one no run marked, is left
-installed and the script fails after removing this run's certificate:
-cleanup of an old run can't uninstall a later pilot and its test notebook.
+are gone. It removes the package only if it is shown to be this run's
+install: its data folder's marker carries this run's RunId, **and** the
+package itself is this run's. The marker survives a same-family upgrade, so
+it proves only the profile; the package must also report the signature kind
+step 6 recorded for its own install (never `Store`), and its installed
+`AppxBlockMap.xml` must match this run's signed A or B. A package from
+another run, one no run marked, a Store install, or a later build that
+inherited the marker is left installed and the script fails after removing
+this run's certificate. Step 8 applies the same check before upgrading.
 If you have checked that the installed pilot is yours to remove, remove it
 by hand with the block guide's cleanup. Keep `$run` as the record; `$run\upgrade-src` can be deleted.
 
@@ -244,10 +256,11 @@ Don't commit these values. The later steps need no environment: they read
   certificate is needed.
 - Steps 6 and 8 check the identity of the package they install, and step 6
   checks the installed package's publisher.
-- Cleanup's guard is unchanged: it removes the package only if its marker
-  carries this run's RunId. That matters more here, since a Store-installed
-  SciREPL would have the same package family; steps 5 and 6 also refuse to
-  start while any package with that name is installed.
+- Cleanup's ownership check matters more here, since a Store-installed
+  SciREPL has the same package family and would inherit the marker if it
+  replaced a pilot install. Cleanup and step 8 refuse a package Windows
+  reports as Store-signed, or whose contents aren't this run's A or B; steps
+  5 and 6 refuse to start while any package with that name is installed.
 
 Upload exactly the file in `$run\upload`, after checking its SHA-256 against
 `candidate.json` and the hash recorded with the run's WACK and install

@@ -16,7 +16,7 @@ $a = "$((Get-PilotBuildInfo $pilot A).appVersion).0"
 $expected = "$((Get-PilotBuildInfo $pilot B).appVersion).0"
 $before = "$((Assert-PilotOwnsInstall $pilot).Version)"
 if ($before -ne $a) { throw "Version $before is installed; the upgrade starts from this run's A ($a)." }
-$b = Get-PilotPackage $pilot B
+$b = Get-PilotSignedPackage $pilot B   # the file step 3 signed, re-hashed now
 Assert-PilotPackageIdentity $pilot B $b.FullName | Out-Null   # same identity as A, x64, B's version
 Add-AppxPackage $b.FullName
 $after = Assert-PilotOwnsInstall $pilot   # same marker: the upgrade kept the data folder
