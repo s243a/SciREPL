@@ -670,10 +670,69 @@ data opens Explorer at the data folder (#148); R downloaded online starts
 offline with no prompt, and the cell-language list is readable with R
 active (#149); Ctrl+= and Ctrl+wheel zoom (#150).
 
+### Pilot run 5 (November 28–29, 2026), retest of the run 4 fixes
+
+Same machine and scripts, Windows-drive clone at `3da0fc9` (#155 merge; it
+includes #148–#155). The clone was updated with Cygwin git; the build's own
+clean-tree check passed. Run folder `C:\scirepl-store-pilot\run-5`. Steps 1–4
+and 6 as in run 4, then the checks below by hand on package A, then cleanup.
+No WACK, no upgrade, no step 9.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `3da0fc9`; 60/60 packaged tests each |
+| 3. Signing | Both verified; certificate `5BE34B5D…411F9248` |
+| 4. Baseline | 194 portable files |
+| 6. Install A | Installed and marked 1.5.0.0 |
+| Cleanup | TODO: result |
+
+Signed package SHA-256: TODO (full values in `signed-packages.csv`).
+
+| Check | Result |
+| --- | --- |
+| Open app data (#148) | **Pass.** Explorer opens the data folder. |
+| Ctrl+wheel (#150, #155) | **Pass.** Zooms in and out; step size judged by eye, not measured. |
+| Ctrl+= (#150) | **Pass.** Zooms in. |
+| Ctrl+wheel up after View → Zoom In past the wheel limit (#155) | **Pass.** The page does not shrink. |
+| German: `install.packages("jsonlite")` (#153) | **Pass.** "webR-Paket wird heruntergeladen: jsonlite". |
+| German Help: Insert a translated example (#154) | **Pass.** German comments, code unchanged; the Python example with `%pip install matplotlib` ran. |
+| German Help: the two R install examples (#154) | **Pass.** Each ran on its own; `library(dplyr)` loaded 1.1.4 and `group_by`/`summarise` gave the expected table. |
+| Cell-language dropdown with R active (#149) | **Pass.** Every name readable. |
+| Offline restart after R was downloaded (#149) | **Pass.** No runtime download prompt; `mean(c(10, 20, 30))` ran. |
+
+Not failures; noted for after the release:
+
+- **R's own messages stay English.** `library()`'s "Attaching package" and
+  "masked" lines, and package output such as dplyr's `# A tibble`, come from R
+  and the packages, not SciREPL. webR runs R in an English locale without R's
+  message catalogues. Only SciREPL's own lines (such as the download line)
+  are translated.
+- **Recommended R packages banner.** It appears on every R start until the
+  user installs or chooses "Don't ask again". It always names ggplot2 and
+  dplyr (`_offerPrewarm` in `www/js/kernels/r.js`), even when one is already
+  installed, and it appears offline, where Install cannot work. Name only the
+  missing packages, skip the banner when none are missing, and don't offer it
+  offline.
+- **Zoom and the sidebar.** Zooming in narrows the page below 768 CSS px, and
+  the notebook list moves from the sidebar to the header dropdown (the narrow
+  layout). The owner suggested a visible way to bring the sidebar back.
+  `notebookUIMode` already supports a fixed `sidebar` mode, but no setting
+  exposes it.
+- **Zoom scales the sidebar and the notebook together.** A separate notebook
+  text-size setting (Appearance) would let the notebook grow without
+  crowding out the sidebar; Ctrl+wheel stays whole-window zoom.
+
+**Before a Store submission** (in addition to the owner inputs below): build
+with the real Partner Center identity and publisher in place of
+`SciREPL.FreePilot.LocalTest` / `CN=SciREPL Local Test`, run WACK on that
+build (runs 1 and 2 passed it on the placeholder identity; run 5 did not run
+it), and repeat the clean install, offline and upgrade checks on it. The
+keyboard-only finding from run 4 is still deferred.
+
 ### Other checks before inviting testers
 
 Record each result. Merging the packaging source establishes none of them.
-Run 4 recorded all of them; see above for results and fixes.
+Run 4 recorded all of them; run 5 retested the fixes. See above for results.
 
 - Start menu entry and icon; taskbar grouping and pinning (the Store build
   does not override its package-assigned AppUserModelID).
