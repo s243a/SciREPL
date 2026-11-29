@@ -12,20 +12,18 @@ upgrade through step 9 and cleanup. Results are in
 blocks, which stay as the reference. If a script stops, fix the script, not
 the gate.
 
-**Changed since those runs, not yet run on Windows** (unit tests only):
-step 1–2's `upload` folder and `identity.json`, packaging only tracked web
-files and inventoried bundles, step 3's identity checks, signed copy of A and
-`signed.json`, the signed-hash checks in steps 5, 6 and 8, the stricter
-ownership check in step 8 and cleanup, and the whole real-identity path (see
-**With the Partner Center identity** below). The next placeholder run is the
-first Windows run of these; then rehearse the real-identity path with a
-made-up identity. Both can run in your main account (see **Which Windows
-account**). The ownership check reads the installed package's signature kind
-and block map, which Windows behaviour the unit tests can only imitate, so
-record what steps 6 and 8 print. Step 6 runs that check on the
-fresh install of A and prints `Ownership check: SignatureKind …, installed
-block map … = signed.json A`; step 8 prints the same for B. If either stops
-instead, record the error: the guard stays, and cleanup will leave the
+**Changed since those runs, run on Windows in pilot run 6** (placeholder
+identity, main account): step 1–2's `upload` folder and `identity.json`,
+packaging only tracked web files and inventoried bundles, step 3's identity
+checks, signed copy of A and `signed.json`, the signed-hash checks in steps
+5, 6 and 8, and the stricter ownership check in steps 6, 8 and cleanup
+(Windows reported `SignatureKind 'Developer'`, and the installed block maps
+matched `signed.json`). **Not yet run on Windows:** the real-identity path
+(see **With the Partner Center identity** below); rehearse it with a made-up
+identity first. Both can run in your main account (see **Which Windows
+account**). Steps 6 and 8 print `Ownership check: SignatureKind …, installed
+block map … = signed.json A` (B for step 8); record those lines. If either
+stops instead, record the error: the guard stays, and cleanup will leave the
 package installed for removal by hand.
 
 The packed-tree check in `build-msix.mjs` compares each file in

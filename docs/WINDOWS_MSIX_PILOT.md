@@ -761,6 +761,36 @@ ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
 focus escape before public release; leave the Store accessibility declaration
 unchecked until keyboard use is tested.
 
+### Pilot run 6 (November 29, 2026), the #157 scripts with the placeholder
+
+Same machine, main account, Windows-drive clone at `9be22e5` (#157's branch,
+before merge), updated with Cygwin's Git. Run folder
+`C:\scirepl-store-pilot\run-6`. Steps 1–6, 8, 9 and cleanup; no offline
+checks (step 7). The first Windows run of the new packaging checks, the
+upload candidate and signing record, and the stricter ownership check.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `9be22e5`; 60/60 packaged tests each. Each: `resources/www: 492 files, paths and bytes match the checkout and bundle receipts`; nothing left out of staging |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64-local-test.msix`, SHA-256 `5C05B216…6BF0C8DF` (placeholder: `uploadable: false`) |
+| 3. Signing | Identity checked before signing (placeholder name and publisher, x64, A 1.5.0.0, B 1.5.1.0). A signed as a copy; upload candidate unchanged afterwards. Certificate `7445C2F8…2A19F0A3`. `signed.json` complete |
+| 4. Baseline | 194 portable files |
+| 5. WACK on A | Overall `PASS` on the hash-checked signed copy; optional **Blocked executables** failed, as in runs 1 and 2 |
+| 6. Install A | `SignatureKind 'Developer'`; the installed `AppxBlockMap.xml`, hashed from a normal window, equals `signed.json` A (`E76794E2…3CCCF300`) |
+| 8. Upgrade to B | Ownership check before and after; `SignatureKind 'Developer'`, installed block map equals `signed.json` B (`E448173F…05C7FF4F`); a workbook and a changed setting survived |
+| 9. Profiles | Portable profile unchanged; Store profile in the package's `LocalCache\Roaming\SciREPL-Free-Store` |
+| Cleanup | Full ownership check passed; package and certificate removed |
+
+Signed package SHA-256 (unsigned → signed): A `5C05B216…6BF0C8DF` →
+`39A504AD…478E45FD`, B `DEC3F46E…F123C27C` → `9D8ED1F0…8510E03B` (full values
+in `signed-packages.csv` and `signed.json`).
+
+This answers what the unit tests could only imitate: through PowerShell 7's
+Appx compatibility session a test-signed sideload reports `Developer`, and a
+normal window can hash the installed block map, which equals the block map
+inside the signed package. No script needed a fix. Next: the rehearsal with a
+made-up identity.
+
 ### Other checks before inviting testers
 
 Record each result. Merging the packaging source establishes none of them.
