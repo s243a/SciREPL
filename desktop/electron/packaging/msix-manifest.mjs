@@ -117,7 +117,11 @@ export const UPGRADE_TEST_CHANGES = Object.freeze([
   'package-lock.json',
   'THIRD_PARTY_NOTICES.md',
   'www/open-source-licenses.html',
+  'www/js/kernel_config.js',
 ]);
+
+/** Generated files whose only allowed change is the app version string. */
+const VERSION_ONLY_FILES = Object.freeze(['THIRD_PARTY_NOTICES.md', 'www/open-source-licenses.html', 'www/js/kernel_config.js']);
 
 function semverParts(v) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v));
@@ -145,8 +149,9 @@ export function porcelainPaths(porcelain) {
  * - package.json: identical except `version`, which must rise.
  * - package-lock.json: identical except its two copies of the root version
  *   (`version` and `packages[""].version`).
- * - The notices: identical once the new version is written back as the old
- *   one. That cannot catch a notice edit that only swaps the two version
+ * - The notices and www/js/kernel_config.js (configure-build writes the app
+ *   version into it): identical once the new version is written back as the
+ *   old one. That cannot catch an edit that only swaps the two version
  *   strings, which is harmless.
  */
 export function upgradeTestProblems(porcelain, files) {
@@ -189,7 +194,7 @@ export function upgradeTestProblems(porcelain, files) {
       if (!isDeepStrictEqual(restored, lockOld)) problems.push('package-lock.json changed in more than its root version');
     }
   }
-  for (const p of ['THIRD_PARTY_NOTICES.md', 'www/open-source-licenses.html']) {
+  for (const p of VERSION_ONLY_FILES) {
     if (!changed.includes(p)) continue;
     const { committed, current } = files[p] || {};
     if (committed == null || current == null || String(current).split(to).join(from) !== committed) {

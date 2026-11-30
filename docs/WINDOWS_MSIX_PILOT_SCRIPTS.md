@@ -314,8 +314,9 @@ Don't commit these values. The later steps need no environment: they read
   then accepts B's checkout only if it differs from A's commit in nothing but
   the scripted version raise: `package.json` identical except a higher
   `version`, `package-lock.json` identical except its root version, and the
-  two notice files identical once the new version is written back as the old
-  one. Any other change, including an unrelated edit to `package.json` or the
+  two notice files and `www/js/kernel_config.js` (configure-build writes the
+  app version into it) identical once the new version is written back as the
+  old one. Any other change, including an unrelated edit to `package.json` or the
   lockfile, stops the build. B's file is named `-upgrade-test` and stays out
   of `upload`. The suffix warns people; the recorded hash is the guard.
   **Never upload B.**

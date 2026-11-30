@@ -93,11 +93,13 @@ export default async function run() {
   }, null, 2)}\n`;
   const notices = (v) => `# Notices\nSciREPL ${v}\nfoo 2.0.0 MIT\n`;
   const html = (v) => `<h1>SciREPL ${v}</h1><p>bar 3.1.0</p>\n`;
+  const kcfg = (v, timeout = 30000) => `window.KERNEL_CONFIG = {"app":{"version":"${v}"},"components":{"scirepl":{"version":"${v}"},"python":{"timeoutMs":${timeout}}}};\n`;
   const bumped = () => ({
     'package.json': { committed: pkg('1.5.0'), current: pkg('1.5.1') },
     'package-lock.json': { committed: lock('1.5.0'), current: lock('1.5.1') },
     'THIRD_PARTY_NOTICES.md': { committed: notices('1.5.0'), current: notices('1.5.1') },
     'www/open-source-licenses.html': { committed: html('1.5.0'), current: html('1.5.1') },
+    'www/js/kernel_config.js': { committed: kcfg('1.5.0'), current: kcfg('1.5.1') },
   });
   const ALL = UPGRADE_TEST_CHANGES.map((p) => ` M ${p}`).join('\n');
   const ok = upgradeTestProblems(ALL, bumped());
@@ -118,6 +120,9 @@ export default async function run() {
   f = bumped(); f['package.json'].current = pkg('1.5.0');
   r.log('upgrade test: a version that does not rise is rejected',
     upgradeTestProblems(ALL, f).problems.some((p) => /not higher/.test(p)));
+  f = bumped(); f['www/js/kernel_config.js'].current = kcfg('1.5.1', 1);
+  r.log('upgrade test: a kernel_config.js change beyond the version is rejected',
+    upgradeTestProblems(ALL, f).problems.some((p) => /kernel_config\.js changed in more than the app version/.test(p)));
   r.log('upgrade test: any other changed file is rejected',
     upgradeTestProblems(`${ALL}\n M www/js/app.js`, { ...bumped(), 'www/js/app.js': { committed: 'a', current: 'b' } })
       .problems.some((p) => /www\/js\/app\.js changed/.test(p)));
@@ -133,7 +138,7 @@ export default async function run() {
     const g = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: repo, stdio: 'ignore' });
     const write = (p, text) => writeFileSync(path.join(repo, p), text);
     g('init', '-q');
-    mkdirSync(path.join(repo, 'www'));
+    mkdirSync(path.join(repo, 'www', 'js'), { recursive: true });
     const committed = bumped();
     for (const [p, v] of Object.entries(committed)) write(p, v.committed);
     write('www/app.js', 'ok\n');

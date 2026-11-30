@@ -20,8 +20,9 @@
  *
  * SCIREPL_MSIX_UPGRADE_TEST=1 (real identity only) marks the pilot's upgrade
  * package B: its checkout may differ from the commit only by the scripted
- * patch-version raise and the regenerated notices (upgradeTestProblems), and
- * the file is named `-upgrade-test`. It is for the local upgrade check only.
+ * patch-version raise and the files regenerated with the new version (the
+ * notices and www/js/kernel_config.js; upgradeTestProblems), and the file is
+ * named `-upgrade-test`. It is for the local upgrade check only.
  *
  * What this script deliberately does NOT do:
  *   - sign anything (the Store signs submitted packages; a local test signature
@@ -118,8 +119,8 @@ function checkPortableTree({ requireProvenance, upgradeTest = false }) {
       fail('A package with the Partner Center identity needs a git checkout whose build recorded its commit. Build from a clean clone.');
     }
     if (upgradeTest) {
-      // Pilot package B: only the scripted version raise and the regenerated
-      // notices may differ from the commit, checked by content.
+      // Pilot package B: only the scripted version raise and the files
+      // regenerated with it may differ from the commit, checked by content.
       let result;
       try { result = checkUpgradeTestCheckout(REPO_ROOT); } catch (e) { fail(`git failed while checking the upgrade-test checkout: ${e.message}`); }
       const { problems, from, to } = result;
