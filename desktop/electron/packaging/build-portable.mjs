@@ -33,6 +33,9 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, cpSync, s
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  EXCLUDED_FROM_PACKAGE, appFileProblems, describeAppFileProblems, expectedAppFilesFor, listFiles,
+} from './app-files.mjs';
 
 const ELECTRON_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const REPO_ROOT = path.resolve(ELECTRON_DIR, '..', '..');
@@ -114,8 +117,9 @@ function gitCommit() {
 const stage = mkdtempSync(path.join(tmpdir(), 'scirepl-pkg-'));
 
 /**
- * Paths under `www/` that are omitted from the **packaged desktop artifact**,
- * as `path.relative(WWW_ROOT, …)` prefixes.
+ * EXCLUDED_FROM_PACKAGE (defined in app-files.mjs): paths under `www/` that
+ * are omitted from the **packaged desktop artifact**, as prefixes relative to
+ * www/.
  *
  * >  This filter applies ONLY to the copy staged into the .exe. It does not
  * >  touch the repository, and it does not affect the website: `www/pro/**`
@@ -133,22 +137,44 @@ const stage = mkdtempSync(path.join(tmpdir(), 'scirepl-pkg-'));
  * shipping Pro branding inside a Free build to a tester adds no function and
  * misrepresents what they are running. The absence is asserted after packaging.
  */
-const EXCLUDED_FROM_PACKAGE = ['pro'];
 
 // Stage a filtered copy of the application tree. `extraResource` copies whole
 // directories, so filtering has to happen before the packager sees it. The
 // source tree is only read, never modified.
+//
+// Only the files git tracks under www/ and the bundled runtimes' inventoried
+// files are staged (app-files.mjs): ignored files such as www/test_fixtures/
+// would otherwise ship, since a clean git status doesn't show them. Without
+// git (no checkout) a preview build falls back to the whole tree minus
+// EXCLUDED_FROM_PACKAGE; a Store build refuses.
+let expectedFiles = null;
+try {
+  expectedFiles = expectedAppFilesFor(REPO_ROOT);
+} catch (e) {
+  if (channel === 'store') fail(`Cannot list the files to package: ${e.message}\nA Store build needs a git checkout with fetched bundles.`);
+  console.warn(`[build-portable] warning: ${e.message}; packaging the whole www/ tree.`);
+}
 const stagedWww = path.join(stage, 'www');
+const skipped = [];
 cpSync(WWW_ROOT, stagedWww, {
   recursive: true,
   filter: (src) => {
-    const rel = path.relative(WWW_ROOT, src);
+    const rel = path.relative(WWW_ROOT, src).split(path.sep).join('/');
     if (!rel) return true;
-    return !EXCLUDED_FROM_PACKAGE.some(
-      (ex) => rel === ex || rel.startsWith(ex + path.sep)
-    );
+    if (EXCLUDED_FROM_PACKAGE.some((ex) => rel === ex || rel.startsWith(`${ex}/`))) return false;
+    if (!expectedFiles || statSync(src).isDirectory()) return true;
+    if (expectedFiles.has(rel)) return true;
+    skipped.push(rel);
+    return false;
   },
 });
+if (expectedFiles) {
+  const problem = describeAppFileProblems(appFileProblems(listFiles(stagedWww), expectedFiles), 'The staged www/');
+  if (problem) fail(problem);
+  if (skipped.length) {
+    console.log(`[build-portable] left out ${skipped.length} file(s) neither tracked nor in a bundle receipt, e.g. ${skipped.slice(0, 3).join(', ')}`);
+  }
+}
 
 const buildInfoPath = path.join(stage, 'build-info.json');
 const buildInfo = {

@@ -7,6 +7,8 @@
  * packing step lives in build-msix.mjs.
  */
 
+import { isDeepStrictEqual } from 'node:util';
+
 /**
  * Identity used when the owner has not supplied the Partner Center values.
  * A package built with any of these can be installed locally for testing but
@@ -80,6 +82,126 @@ export function resolveIdentity(env = {}) {
   }
   const placeholder = Object.entries(PLACEHOLDER_IDENTITY).some(([k, v]) => supplied[k] === v);
   return { ...supplied, placeholder };
+}
+
+/**
+ * Whether this build is the pilot's upgrade-test package (B): a real-identity
+ * package whose only difference from its commit is the scripted patch-version
+ * raise. Anything other than exactly '1' is an error, not a silent no.
+ */
+export function resolveUpgradeTest(env = {}) {
+  const v = env.SCIREPL_MSIX_UPGRADE_TEST;
+  if (v === undefined || v === '') return false;
+  if (v === '1') return true;
+  throw new Error(`SCIREPL_MSIX_UPGRADE_TEST must be 1 or unset, not "${v}".`);
+}
+
+/**
+ * The package file name. Only a real-identity package that is not an upgrade
+ * test has no suffix. The suffix is a warning to people, not an upload guard:
+ * the pilot identifies the one upload candidate by its recorded hash.
+ */
+export function msixFileName({ version, placeholder, upgradeTest }) {
+  const suffix = placeholder ? '-local-test' : upgradeTest ? '-upgrade-test' : '';
+  return `SciREPL-${version}-x64${suffix}.msix`;
+}
+
+/**
+ * The files an upgrade-test package may differ in from its commit, and how
+ * each may differ: `npm version patch --no-git-tag-version` changes the
+ * version in both package files, and `npm run licenses:generate` rewrites the
+ * notices, which name the app version.
+ */
+export const UPGRADE_TEST_CHANGES = Object.freeze([
+  'package.json',
+  'package-lock.json',
+  'THIRD_PARTY_NOTICES.md',
+  'www/open-source-licenses.html',
+  'www/js/kernel_config.js',
+]);
+
+/** Generated files whose only allowed change is the app version string. */
+const VERSION_ONLY_FILES = Object.freeze(['THIRD_PARTY_NOTICES.md', 'www/open-source-licenses.html', 'www/js/kernel_config.js']);
+
+function semverParts(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v));
+  return m ? m.slice(1).map(Number) : null;
+}
+
+/** Paths in `git status --porcelain` output; a rename lists both sides. */
+export function porcelainPaths(porcelain) {
+  const paths = [];
+  for (const line of String(porcelain).split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    for (const p of line.slice(3).split(' -> ')) paths.push(p.replace(/^"|"$/g, ''));
+  }
+  return paths;
+}
+
+/**
+ * Check an upgrade-test checkout against its commit: which files changed and
+ * what changed in them. `files` maps each changed path to
+ * `{ committed, current }` text (committed is null for a new file).
+ * Returns `{ problems, from, to }`; the checkout is acceptable only when
+ * problems is empty.
+ *
+ * - Only UPGRADE_TEST_CHANGES may change, and package.json must.
+ * - package.json: identical except `version`, which must rise.
+ * - package-lock.json: identical except its two copies of the root version
+ *   (`version` and `packages[""].version`).
+ * - The notices and www/js/kernel_config.js (configure-build writes the app
+ *   version into it): identical once the new version is written back as the
+ *   old one. That cannot catch an edit that only swaps the two version
+ *   strings, which is harmless.
+ */
+export function upgradeTestProblems(porcelain, files) {
+  const problems = [];
+  const changed = [...new Set(porcelainPaths(porcelain))];
+  for (const p of changed) {
+    if (!UPGRADE_TEST_CHANGES.includes(p)) problems.push(`${p} changed; an upgrade-test package may change only ${UPGRADE_TEST_CHANGES.join(', ')}`);
+  }
+  if (!changed.includes('package.json')) {
+    problems.push('package.json is unchanged: an upgrade-test package needs the scripted version raise');
+    return { problems, from: null, to: null };
+  }
+  const parse = (p, side) => {
+    try { return JSON.parse(files[p][side]); } catch { problems.push(`${p} (${side}) is not valid JSON`); return null; }
+  };
+  const pkgOld = parse('package.json', 'committed');
+  const pkgNew = parse('package.json', 'current');
+  if (!pkgOld || !pkgNew) return { problems, from: null, to: null };
+  const from = pkgOld.version;
+  const to = pkgNew.version;
+  const a = semverParts(from);
+  const b = semverParts(to);
+  if (!a || !b) problems.push(`package.json versions are not x.y.z: ${from} -> ${to}`);
+  else {
+    const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    if (cmp >= 0) problems.push(`package.json version ${to} is not higher than ${from}`);
+  }
+  if (!isDeepStrictEqual({ ...pkgNew, version: from }, pkgOld)) {
+    problems.push('package.json changed in more than its version');
+  }
+  if (changed.includes('package-lock.json')) {
+    const lockOld = parse('package-lock.json', 'committed');
+    const lockNew = parse('package-lock.json', 'current');
+    if (lockOld && lockNew) {
+      const restored = { ...lockNew, version: lockOld.version };
+      if (lockNew.packages && lockNew.packages[''] && lockOld.packages && lockOld.packages['']) {
+        restored.packages = { ...lockNew.packages, '': { ...lockNew.packages[''], version: lockOld.packages[''].version } };
+      }
+      if (lockNew.version !== to) problems.push(`package-lock.json version is ${lockNew.version}, not ${to}`);
+      if (!isDeepStrictEqual(restored, lockOld)) problems.push('package-lock.json changed in more than its root version');
+    }
+  }
+  for (const p of VERSION_ONLY_FILES) {
+    if (!changed.includes(p)) continue;
+    const { committed, current } = files[p] || {};
+    if (committed == null || current == null || String(current).split(to).join(from) !== committed) {
+      problems.push(`${p} changed in more than the app version`);
+    }
+  }
+  return { problems, from, to };
 }
 
 export function xmlEscape(value) {

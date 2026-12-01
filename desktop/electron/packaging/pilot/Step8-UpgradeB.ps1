@@ -16,7 +16,10 @@ $a = "$((Get-PilotBuildInfo $pilot A).appVersion).0"
 $expected = "$((Get-PilotBuildInfo $pilot B).appVersion).0"
 $before = "$((Assert-PilotOwnsInstall $pilot).Version)"
 if ($before -ne $a) { throw "Version $before is installed; the upgrade starts from this run's A ($a)." }
-Add-AppxPackage (Get-PilotPackage $pilot B).FullName
+$b = Get-PilotSignedPackage $pilot B   # the file step 3 signed, re-hashed now
+Assert-PilotPackageIdentity $pilot B $b.FullName | Out-Null   # same identity as A, x64, B's version
+Add-AppxPackage $b.FullName
 $after = Assert-PilotOwnsInstall $pilot   # same marker: the upgrade kept the data folder
 if ("$($after.Version)" -ne $expected) { throw "The installed version is $($after.Version); expected $expected." }
+"Ownership check: SignatureKind '$($after.SignatureKind)', installed block map $(Get-InstalledBlockMapHash $after) = signed.json B."
 "Upgraded $before -> $($after.Version)"

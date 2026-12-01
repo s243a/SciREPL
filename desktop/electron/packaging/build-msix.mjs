@@ -18,6 +18,12 @@
  * the package gets a placeholder identity and a `-local-test` file name: it can
  * be test-signed and installed on a developer machine, never submitted.
  *
+ * SCIREPL_MSIX_UPGRADE_TEST=1 (real identity only) marks the pilot's upgrade
+ * package B: its checkout may differ from the commit only by the scripted
+ * patch-version raise and the files regenerated with the new version (the
+ * notices and www/js/kernel_config.js; upgradeTestProblems), and the file is
+ * named `-upgrade-test`. It is for the local upgrade check only.
+ *
  * What this script deliberately does NOT do:
  *   - sign anything (the Store signs submitted packages; a local test signature
  *     is a separate, explicit step on the tester's own machine);
@@ -30,7 +36,12 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, cpSync, m
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { storeVersion, resolveIdentity, buildManifest, LOGO_ASSETS } from './msix-manifest.mjs';
+import {
+  storeVersion, resolveIdentity, resolveUpgradeTest, msixFileName,
+  buildManifest, LOGO_ASSETS,
+} from './msix-manifest.mjs';
+import { checkUpgradeTestCheckout } from './upgrade-test-checkout.mjs';
+import { appFileByteProblems, appFileProblems, describeAppFileProblems, expectedAppFilesFor, listFiles } from './app-files.mjs';
 
 const ELECTRON_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const REPO_ROOT = path.resolve(ELECTRON_DIR, '..', '..');
@@ -71,7 +82,7 @@ function git(args) {
 }
 
 /** The checks build-portable.mjs makes on its own output, repeated on what is about to be packed. */
-function checkPortableTree({ requireProvenance }) {
+function checkPortableTree({ requireProvenance, upgradeTest = false }) {
   for (const [p, what] of [
     [path.join(PORTABLE_DIR, 'SciREPL.exe'), 'the executable'],
     [path.join(RESOURCES, 'app.asar'), 'the packaged shell'],
@@ -107,13 +118,37 @@ function checkPortableTree({ requireProvenance }) {
     if (!head || buildInfo.commit === 'unknown') {
       fail('A package with the Partner Center identity needs a git checkout whose build recorded its commit. Build from a clean clone.');
     }
-    const dirty = git(['status', '--porcelain', '--untracked-files=no']);
-    if (dirty === null || dirty !== '') {
-      fail(`The checkout has uncommitted changes to tracked files; build the Partner Center package from a clean, pinned commit.\n${dirty || ''}`);
+    if (upgradeTest) {
+      // Pilot package B: only the scripted version raise and the files
+      // regenerated with it may differ from the commit, checked by content.
+      let result;
+      try { result = checkUpgradeTestCheckout(REPO_ROOT); } catch (e) { fail(`git failed while checking the upgrade-test checkout: ${e.message}`); }
+      const { problems, from, to } = result;
+      if (problems.length) fail(`Not a valid upgrade-test checkout:\n  ${problems.join('\n  ')}`);
+      if (buildInfo.appVersion !== to) fail(`The tree is version ${buildInfo.appVersion}, but package.json says ${to}.`);
+      console.log(`[build-msix] upgrade-test package: ${from} -> ${to} at ${head}; only the version raise differs from the commit`);
+    } else {
+      const dirty = git(['status', '--porcelain', '--untracked-files=no']);
+      if (dirty === null || dirty !== '') {
+        fail(`The checkout has uncommitted changes to tracked files; build the Partner Center package from a clean, pinned commit.\n${dirty || ''}`);
+      }
     }
   } else if (!head || buildInfo.commit === 'unknown') {
     console.warn('[build-msix] warning: cannot confirm the tree matches the source (no git commit recorded). Acceptable only for a local test package.');
   }
+  // What ships: exactly the tracked web files and the bundled runtimes'
+  // inventoried files (app-files.mjs). Ignored files under www/ must not.
+  let expected;
+  try { expected = expectedAppFilesFor(REPO_ROOT); } catch (e) { fail(`Cannot list the files the package may hold: ${e.message}`); }
+  const packedWww = path.join(RESOURCES, 'www');
+  const problem = describeAppFileProblems(appFileProblems(listFiles(packedWww), expected), 'The packaged resources/www');
+  if (problem) fail(problem);
+  // And their bytes: a stale file with the right name must not pass.
+  const stale = appFileByteProblems({ packedWww, repoRoot: REPO_ROOT, files: expected });
+  if (stale.length) {
+    fail(`The packaged resources/www has ${stale.length} file(s) whose bytes differ from the checkout or the bundle receipt, e.g.\n    ${stale.slice(0, 10).join('\n    ')}\nRebuild: npm run package:windows -- --channel store`);
+  }
+  console.log(`[build-msix] resources/www: ${expected.size} files, paths and bytes match the checkout and bundle receipts`);
   return buildInfo;
 }
 
@@ -149,7 +184,9 @@ try {
 function main() {
   if (process.platform !== 'win32') fail('MSIX packing needs Windows (MakeAppx.exe and PowerShell).');
   const identity = resolveIdentity(process.env);
-  const buildInfo = checkPortableTree({ requireProvenance: !identity.placeholder });
+  const upgradeTest = resolveUpgradeTest(process.env);
+  if (upgradeTest && identity.placeholder) fail('SCIREPL_MSIX_UPGRADE_TEST applies only to a real-identity build.');
+  const buildInfo = checkPortableTree({ requireProvenance: !identity.placeholder, upgradeTest });
   const version = storeVersion(buildInfo.appVersion);
   const makeappx = findMakeAppx();
 
@@ -162,8 +199,7 @@ function main() {
     renderLogos(assets);
     writeFileSync(path.join(content, 'AppxManifest.xml'), buildManifest({ identity, version }));
 
-    const suffix = identity.placeholder ? '-local-test' : '';
-    const msix = path.join(OUT_DIR, `SciREPL-${version}-x64${suffix}.msix`);
+    const msix = path.join(OUT_DIR, msixFileName({ version, placeholder: identity.placeholder, upgradeTest }));
     rmSync(msix, { force: true });
     console.log('[build-msix] packing');
     for (const [k, v] of Object.entries({ identity: identity.name, publisher: identity.publisher, version, commit: buildInfo.commit, makeappx })) {
@@ -179,6 +215,8 @@ function main() {
     console.log(`  size     ${(statSync(msix).size / 1e6).toFixed(1)} MB`);
     if (identity.placeholder) {
       console.log('\n  Placeholder identity: install only with a local test signature. Do not submit.');
+    } else if (upgradeTest) {
+      console.log('\n  Upgrade-test package (version raised outside the commit): for the local upgrade check only. Do not submit.');
     }
     if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `msix=${msix}\n`, { flag: 'a' });
   } finally {

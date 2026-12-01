@@ -13,7 +13,8 @@ found three fixes needed before submission (#148, #149, #150) and two items
 deferred past release. Run 5 retested those fixes (and #151–#155) on package
 A only, without WACK or an upgrade: a regression pass, not a release pass. No
 Partner Center account, reserved name, signing identity or submission exists,
-and the pilot scripts do not yet support the real identity.
+and the scripts' real-identity path (#157) has run on Windows only with a
+made-up identity (rehearsal, run 8).
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -730,13 +731,16 @@ Not failures; noted for after the release:
 **Before a Store submission** (review of this run; in addition to the owner
 inputs below):
 
-1. **Real-identity test path in the scripts.** `Step3-Sign.ps1` hard-codes
-   the test publisher, `PilotCommon.psm1` the test package name, and
-   `build-pilot-packages.mjs` the `-local-test` file name. The scripts need a
-   documented path that checks both packages against the Partner Center
-   identity before signing or installing, without weakening the cleanup guard.
-2. **Keep the upload candidate untouched.** Sign a separate copy for local
-   testing and record both hashes (unsigned upload MSIX, signed test copy),
+1. **Real-identity test path in the scripts.** Added in #157 (see **With
+   the Partner Center identity** in
+   [WINDOWS_MSIX_PILOT_SCRIPTS.md](WINDOWS_MSIX_PILOT_SCRIPTS.md)): the
+   identity is recorded per run and both packages are checked against it
+   before signing and installing; the cleanup guard is unchanged. Run on
+   Windows with the placeholder (run 6) and rehearsed with a made-up identity
+   (runs 7 and 8); next is the same run with the Partner Center identity.
+2. **Keep the upload candidate untouched.** The scripts now do this (#157):
+   step 3 signs a separate copy for local testing and records both hashes
+   (unsigned upload MSIX, signed test copy),
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
 3. **Verify the release candidate.** Partner Center account, reserved name
@@ -757,6 +761,75 @@ Can wait: the R packages banner, untranslated R output, and the zoom/sidebar
 ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
 focus escape before public release; leave the Store accessibility declaration
 unchecked until keyboard use is tested.
+
+### Pilot run 6 (November 29, 2026), the #157 scripts with the placeholder
+
+Same machine, main account, Windows-drive clone at `9be22e5` (#157's branch,
+before merge), updated with Cygwin's Git. Run folder
+`C:\scirepl-store-pilot\run-6`. Steps 1–6, 8, 9 and cleanup; no offline
+checks (step 7). The first Windows run of the new packaging checks, the
+upload candidate and signing record, and the stricter ownership check.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `9be22e5`; 60/60 packaged tests each. Each: `resources/www: 492 files, paths and bytes match the checkout and bundle receipts`; nothing left out of staging |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64-local-test.msix`, SHA-256 `5C05B216…6BF0C8DF` (placeholder: `uploadable: false`) |
+| 3. Signing | Identity checked before signing (placeholder name and publisher, x64, A 1.5.0.0, B 1.5.1.0). A signed as a copy; upload candidate unchanged afterwards. Certificate `7445C2F8…2A19F0A3`. `signed.json` complete |
+| 4. Baseline | 194 portable files |
+| 5. WACK on A | Overall `PASS` on the hash-checked signed copy; optional **Blocked executables** failed, as in runs 1 and 2 |
+| 6. Install A | `SignatureKind 'Developer'`; the installed `AppxBlockMap.xml`, hashed from a normal window, equals `signed.json` A (`E76794E2…3CCCF300`) |
+| 8. Upgrade to B | Ownership check before and after; `SignatureKind 'Developer'`, installed block map equals `signed.json` B (`E448173F…05C7FF4F`); a workbook and a changed setting survived |
+| 9. Profiles | Portable profile unchanged; Store profile in the package's `LocalCache\Roaming\SciREPL-Free-Store` |
+| Cleanup | Full ownership check passed; package and certificate removed |
+
+Signed package SHA-256 (unsigned → signed): A `5C05B216…6BF0C8DF` →
+`39A504AD…478E45FD`, B `DEC3F46E…123C27CF` → `9D8ED1F0…8510E03B` (full values
+in `signed-packages.csv` and `signed.json`).
+
+This answers what the unit tests could only imitate: through PowerShell 7's
+Appx compatibility session a test-signed sideload reports `Developer`, and a
+normal window can hash the installed block map, which equals the block map
+inside the signed package. No script needed a fix. Next: the rehearsal with a
+made-up identity.
+
+### Pilot runs 7 and 8 (November 29–30, 2026), rehearsal with a made-up identity
+
+Same machine and account, Windows-drive clone of #157's branch. A made-up
+identity in Partner Center's format, passed explicitly to the build:
+`12345Rehearsal.SciREPL`, `CN=00000000-1111-2222-3333-444444444444`, display
+name `SciREPL Rehearsal`. It matches no real package, so it had its own
+package family (`12345Rehearsal.SciREPL_np32ra3kz6pky`).
+
+**Run 7** (`26c8533`) stopped at B's build: package A was built, but B's
+checkout failed the upgrade-test check with `www/js/kernel_config.js changed`.
+configure-build writes the app version into that file, so B's raise to 1.5.1
+changes it, and the placeholder path had never checked B's checkout. Fixed in
+`60b04b0`: the file may differ only by the version, like the notices (any
+other change still stops the build). Nothing was signed or installed.
+
+**Run 8** (`60b04b0`), folder `C:\scirepl-store-pilot\run-8`. Steps 1–6, 8, 9
+and cleanup, plus a negative check; no offline checks (step 7).
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0 `SciREPL-1.5.0.0-x64.msix` (no suffix), B 1.5.1 `SciREPL-1.5.1.0-x64-upgrade-test.msix`, both from `60b04b0`; 60/60 packaged tests each; 492 files matched by path and bytes in each. B: `upgrade-test package: 1.5.0 -> 1.5.1 at 60b04b0…; only the version raise differs from the commit` |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64.msix`, SHA-256 `034E3BAA…3424E50`, `uploadable: true`, `placeholder: false`. `upload\` holds only it, `candidate.json` and `build-info.json`; B only in `B\` |
+| Negative check | `identity.json`'s publisher changed to `CN=99999999-…`: step 3 stopped with `A has publisher 'CN=00000000-…', not 'CN=99999999-…'`. No `thumbprint.txt`, `signed.json` or signed copy in `A\`, and no `*99999999*` certificate in `Cert:\CurrentUser\My`. Then the real `identity.json` was restored |
+| 3. Signing | `Identity checked: 12345Rehearsal.SciREPL / CN=00000000-…, x64; A 1.5.0.0, B 1.5.1.0`. Certificate `FF167B73…C4343DEB`; `signed.json` complete; upload candidate unchanged |
+| 4. Baseline | 194 portable files |
+| 5. WACK on A | Overall `PASS`; optional **Blocked executables** failed, as before |
+| 6. Install A | `SignatureKind 'Developer'`, installed block map equals `signed.json` A (`70D99A64…CAA8F994`) |
+| 8. Upgrade to B | 1.5.0.0 → 1.5.1.0; `SignatureKind 'Developer'`, installed block map equals `signed.json` B (`CB6CC9B3…C5E6F6D`). **No data check:** no workbook or setting was made before the upgrade (runs 1–3 and 6 covered it under the placeholder identity) |
+| 9. Profiles | First failed because the app had never been started, so no Store profile existed; after starting it once: portable profile unchanged, Store profile in the package's `LocalCache\Roaming\SciREPL-Free-Store` |
+| Upload check | Hash re-checked after the run: still `034E3BAA…3424E50`, equal to `candidate.json` |
+| Cleanup | Package and certificate `FF167B73…` removed |
+
+Signed package SHA-256 (unsigned → signed): A `034E3BAA…3424E50` →
+`978D1385…95B81813`, B `0EF47E4B…E1333265` → `7ED1CAAB…D72E45AA`.
+
+The rehearsal found one real gap (run 7), fixed before the Partner Center
+identity is used. It is not a Store submission: the identity was made up, so
+the upload candidate from run 8 must not be uploaded.
 
 ### Other checks before inviting testers
 
@@ -835,3 +908,8 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
 - Listing: screenshots, privacy and support URLs, descriptions, reviewer
   notes (offline bundled kernels; optional downloads behind prompts; data
   removed on uninstall).
+- Before submitting, open the privacy URL the submission preview actually
+  links and check it matches the Windows build. The indexed public Free
+  privacy policy still described DOCX export as a CDN download when last
+  checked; the Windows build bundles the DOCX library, and the native
+  **Runtimes → Clear downloaded runtimes** action should be described too.
