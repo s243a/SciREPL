@@ -18,9 +18,11 @@ packaging only tracked web files and inventoried bundles, step 3's identity
 checks, signed copy of A and `signed.json`, the signed-hash checks in steps
 5, 6 and 8, and the stricter ownership check in steps 6, 8 and cleanup
 (Windows reported `SignatureKind 'Developer'`, and the installed block maps
-matched `signed.json`). **Not yet run on Windows:** the real-identity path
-(see **With the Partner Center identity** below); rehearse it with a made-up
-identity first. Both can run in your main account (see **Which Windows
+matched `signed.json`). **The real-identity path** (see **With the Partner
+Center identity** below) was rehearsed on Windows with a made-up identity in
+pilot runs 7 and 8, including a mismatched identity that stopped step 3
+before any certificate was made; not yet run with the Partner Center
+identity. Both can run in your main account (see **Which Windows
 account**). Steps 6 and 8 print `Ownership check: SignatureKind …, installed
 block map … = signed.json A` (B for step 8); record those lines. If either
 stops instead, record the error: the guard stays, and cleanup will leave the
@@ -141,7 +143,8 @@ minutes:
 - Each package must be channel `store`, built from the expected commit, with
   the bundled DOCX library, and B must be newer than A.
 - A's MSIX goes into `$run\upload`, with its SHA-256 in
-  `$run\upload\candidate.json`, and is never changed after that. B's goes into
+  `$run\upload\candidate.json` (and its `build-info.json`), and is never
+  changed after that. B's goes into
   `$run\B`. The identity used is recorded in `$run\identity.json`; every later
   step checks the packages against it. Both packages' hashes are printed at
   the end.
