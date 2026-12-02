@@ -743,8 +743,9 @@ inputs below):
    (unsigned upload MSIX, signed test copy),
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
-3. **Verify the release candidate.** Done in run 9, except that DOCX and R
-   after the upgrade were checked online. Partner Center account, reserved name
+3. **Verify the release candidate.** Done in run 9, enough for a Private
+   audience submission (dot); DOCX and R offline after the upgrade remain
+   unproven (see below). Partner Center account, reserved name
    and manifest identity; the x64 package pinned by commit and hash; local
    WACK on it (a precheck, not Store certification; if **Blocked
    executables** is again the only optional failure, record it: Microsoft
@@ -762,6 +763,13 @@ Can wait: the R packages banner, untranslated R output, and the zoom/sidebar
 ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
 focus escape before public release; leave the Store accessibility declaration
 unchecked until keyboard use is tested.
+
+**Before public release** (from run 9): prove DOCX export and cached R
+offline **after an upgrade**. In the next Windows test, after upgrading,
+disconnect, run the offline check, then start SciREPL cold with Auto-download
+runtimes off, export a new DOCX (no prompt; output and formula in the file),
+and rerun the cached R cell (no prompt). Run 9 checked these only online,
+which does not rule out a network fetch.
 
 ### Pilot run 6 (November 29, 2026), the #157 scripts with the placeholder
 
@@ -859,9 +867,13 @@ assigned matched the one Partner Center shows. Steps 1–9 and cleanup.
 Signed package SHA-256 (unsigned → signed): A `13E2F878…77A58FC4` →
 `5F85648E…0DE0E589`, B `8341BD94…D8EA2CA8` → `88D410A4…12A65288`.
 
-On B after the upgrade, R ran with Auto-download off and no prompt, so it
-used the cached runtime even though the machine was online; the DOCX library
-is bundled. Run 9's A is the upload candidate for version 1.5.0, identified
+**Gap:** whether DOCX export and cached R work offline after the upgrade is
+unproven. On B they passed only online; no R prompt with Auto-download off is
+encouraging but does not rule out a network fetch. It is carried into the next
+Windows test, before public release (see **Before public release** above).
+Reviewed by dot: accepted for a Private audience submission once the listing
+and declarations are checked, without repeating the pilot. Run 9's A is the
+upload candidate for version 1.5.0, identified
 by the SHA-256 above. B is a local upgrade test and is never uploaded. This
 is not yet a submission: the listing and declarations (item 4 above) remain.
 
