@@ -21,8 +21,8 @@ checks, signed copy of A and `signed.json`, the signed-hash checks in steps
 matched `signed.json`). **The real-identity path** (see **With the Partner
 Center identity** below) was rehearsed on Windows with a made-up identity in
 pilot runs 7 and 8, including a mismatched identity that stopped step 3
-before any certificate was made; not yet run with the Partner Center
-identity. Both can run in your main account (see **Which Windows
+before any certificate was made, and run with the Partner Center identity
+in pilot run 9. Both can run in your main account (see **Which Windows
 account**). Steps 6 and 8 print `Ownership check: SignatureKind …, installed
 block map … = signed.json A` (B for step 8); record those lines. If either
 stops instead, record the error: the guard stays, and cleanup will leave the

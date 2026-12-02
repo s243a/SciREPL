@@ -1,6 +1,6 @@
 # Free MSIX package for the Microsoft Store pilot
 
-Status, November 29, 2026: a Free x64 MSIX builds from the tested Store-channel
+Status, December 1, 2026: a Free x64 MSIX builds from the tested Store-channel
 tree. Five placeholder-identity pilots ran locally (see **Pilot run 1**,
 **Pilot runs 2 and 3**, **Pilot run 4** and **Pilot run 5** below), each
 signing package A with a test certificate and installing it. Runs 1–3 also
@@ -11,10 +11,10 @@ export was confirmed on both A and B. Runs 2–5 used
 the repository scripts. Run 4 recorded the checks in the installed app and
 found three fixes needed before submission (#148, #149, #150) and two items
 deferred past release. Run 5 retested those fixes (and #151–#155) on package
-A only, without WACK or an upgrade: a regression pass, not a release pass. No
-Partner Center account, reserved name, signing identity or submission exists,
-and the scripts' real-identity path (#157) has run on Windows only with a
-made-up identity (rehearsal, run 8).
+A only, without WACK or an upgrade: a regression pass, not a release pass.
+The name SciREPL is reserved in Partner Center, and run 9 (December 1) built
+and tested a candidate with that identity end to end (see **Pilot run 9**).
+No submission exists yet.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -737,13 +737,14 @@ inputs below):
    identity is recorded per run and both packages are checked against it
    before signing and installing; the cleanup guard is unchanged. Run on
    Windows with the placeholder (run 6) and rehearsed with a made-up identity
-   (runs 7 and 8); next is the same run with the Partner Center identity.
+   (runs 7 and 8), then run with the Partner Center identity (run 9).
 2. **Keep the upload candidate untouched.** The scripts now do this (#157):
    step 3 signs a separate copy for local testing and records both hashes
    (unsigned upload MSIX, signed test copy),
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
-3. **Verify the release candidate.** Partner Center account, reserved name
+3. **Verify the release candidate.** Done in run 9, except that DOCX and R
+   after the upgrade were checked online. Partner Center account, reserved name
    and manifest identity; the x64 package pinned by commit and hash; local
    WACK on it (a precheck, not Store certification; if **Blocked
    executables** is again the only optional failure, record it: Microsoft
@@ -830,6 +831,39 @@ Signed package SHA-256 (unsigned → signed): A `034E3BAA…3424E50` →
 The rehearsal found one real gap (run 7), fixed before the Partner Center
 identity is used. It is not a Store submission: the identity was made up, so
 the upload candidate from run 8 must not be uploaded.
+
+### Pilot run 9 (November 30 – December 1, 2026), the Partner Center identity
+
+Same machine and account, Windows-drive clone at `main` `38c85fc` (#157
+merged). Run folder `C:\scirepl-store-pilot\run-9`. The identity is the one
+reserved for SciREPL in Partner Center (the product's Product identity page);
+its values are passed only as environment variables and recorded in the run's
+`identity.json`, not in this repository. The package family name Windows
+assigned matched the one Partner Center shows. Steps 1–9 and cleanup.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0 `SciREPL-1.5.0.0-x64.msix`, B 1.5.1 `SciREPL-1.5.1.0-x64-upgrade-test.msix`, both from `38c85fc`; 60/60 packaged tests each; 492 files matched by path and bytes in each; B: `upgrade-test package: 1.5.0 -> 1.5.1 … only the version raise differs from the commit` |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64.msix`, SHA-256 `13E2F878DF9C3ABD10C3F1A621A300C8FABEE3A5B7E2C09D2EA6F1F877A58FC4`, `uploadable: true`, commit `38c85fc` |
+| 3. Signing | Identity checked against both manifests (x64; A 1.5.0.0, B 1.5.1.0) before the certificate. Test certificate `D80E7BF8…53EE70CB`; `signed.json` complete; upload candidate unchanged. B's unsigned hash in `signed.json` (`8341BD94…D8EA2CA8`) equals the one the build printed |
+| 4. Baseline | 194 portable files |
+| 5. WACK on A | Overall `PASS`; optional **Blocked executables** failed, as in every run |
+| 6. Install A | `SignatureKind 'Developer'`, installed block map equals `signed.json` A (`89B48CE0…1A74A388`) |
+| Setup on A, online | Notebook `store-canary` (Python, Markdown formula, R `mean(c(10, 20, 30))`, which downloaded and cached R); theme changed; Auto-download runtimes turned off |
+| 7. Offline, A | Offline check passed. Cold start: DOCX export with no prompt, output and formula in the file; the R cell printed `20` with no prompt |
+| 8. Upgrade to B, offline | Offline check passed before and after. `SignatureKind 'Developer'`, installed block map equals `signed.json` B (`66746FA4…470E1B45`); 1.5.0.0 → 1.5.1.0. The notebook with its output, the theme and Auto-download off were kept. DOCX export and the R cell (`20`, no prompt) passed again, but **after reconnecting**, so not offline on B |
+| 9. Profiles | Portable profile unchanged; Store profile in the package's `LocalCache\Roaming\SciREPL-Free-Store` |
+| Upload check | After the run, `upload\` held only the MSIX, `candidate.json` and `build-info.json`; the MSIX's hash was still `13E2F878…77A58FC4` |
+| Cleanup | Package and certificate `D80E7BF8…` removed |
+
+Signed package SHA-256 (unsigned → signed): A `13E2F878…77A58FC4` →
+`5F85648E…0DE0E589`, B `8341BD94…D8EA2CA8` → `88D410A4…12A65288`.
+
+On B after the upgrade, R ran with Auto-download off and no prompt, so it
+used the cached runtime even though the machine was online; the DOCX library
+is bundled. Run 9's A is the upload candidate for version 1.5.0, identified
+by the SHA-256 above. B is a local upgrade test and is never uploaded. This
+is not yet a submission: the listing and declarations (item 4 above) remain.
 
 ### Other checks before inviting testers
 
