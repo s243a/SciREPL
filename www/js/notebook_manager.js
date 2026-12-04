@@ -765,6 +765,8 @@ class NotebookManager {
         for (const nb of this._notebooks) {
             const item = document.createElement('div');
             item.className = 'sidebar-notebook-item' + (nb.isActive ? ' active' : '');
+            item.dataset.notebookId = nb.id;
+            if (nb.isActive) item.setAttribute('aria-current', 'true');
 
             const nameSpan = document.createElement('span');
             nameSpan.className = 'sidebar-nb-name';
@@ -824,6 +826,25 @@ class NotebookManager {
             this.switchTo(nb.id);
         });
         list.appendChild(addBtn);
+        this._wireNotebookKeys(list, '.sidebar-notebook-item', 'vertical');
+    }
+
+    /** Arrow keys between notebooks; Enter switches, F2 renames (keyboard_focus.js). */
+    _wireNotebookKeys(container, itemSel, axis) {
+        if (!window.SciRoving) return;
+        window.SciRoving.group(container, {
+            items: itemSel,
+            current: `${itemSel}.active`,
+            inner: 'button',
+            axis,
+            activate: (item) => item.click(),
+            keys: (item, e) => {
+                if (e.key !== 'F2') return false;
+                item.querySelector('.sidebar-nb-name, .tab-name')
+                    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+                return true;
+            },
+        });
     }
 
     _renderTabs(container) {
@@ -833,6 +854,8 @@ class NotebookManager {
         for (const nb of this._notebooks) {
             const tab = document.createElement('div');
             tab.className = 'notebook-tab' + (nb.isActive ? ' active' : '');
+            tab.dataset.notebookId = nb.id;
+            if (nb.isActive) tab.setAttribute('aria-current', 'true');
 
             const tabName = document.createElement('span');
             tabName.className = 'tab-name';
@@ -893,9 +916,17 @@ class NotebookManager {
             });
             this.switchTo(nb.id);
         });
+        // Keyboard: the + tab is a button.
+        addTab.setAttribute('role', 'button');
+        addTab.tabIndex = 0;
+        addTab.setAttribute('aria-label', addTab.title || '+');
+        addTab.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addTab.click(); }
+        });
         tabBar.appendChild(addTab);
 
         container.appendChild(tabBar);
+        this._wireNotebookKeys(container, '.notebook-tab:not(.notebook-tab-add)', 'horizontal');
     }
 }
 

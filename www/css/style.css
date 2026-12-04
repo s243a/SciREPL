@@ -1568,8 +1568,20 @@ pre[data-example-lang] [data-i18n] {
 .card-input:hover .cell-edit-btn,
 .card-input:hover .cell-delete-btn,
 .card-input:hover .cell-drag-handle,
-.card-input:hover .cell-move-btn {
+.card-input:hover .cell-move-btn,
+.card-input:focus-within .cell-edit-btn,
+.card-input:focus-within .cell-delete-btn,
+.card-input:focus-within .cell-drag-handle,
+.card-input:focus-within .cell-move-btn {
     opacity: 1;
+}
+
+/* Keyboard focus on a cell, a notebook in the list, or a notebook tab. */
+.card-input:focus-visible,
+.sidebar-notebook-item:focus-visible,
+.notebook-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 /* Delete button */

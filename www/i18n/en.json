@@ -682,6 +682,8 @@
     "help.shortcutInsertFourSpaces": "Insert 4 spaces",
     "help.shortcutLeaveEditor": "Leave the new-cell editor without running it",
     "help.shortcutTabMovesFocus": "Switch Tab between indenting and moving focus (any code editor)",
+    "help.shortcutArrowGroups": "Move between cells, notebooks and menu items; Enter edits the cell or opens the notebook",
+    "help.shortcutRenameNotebook": "Rename the selected notebook",
     "keyboard.tabMovesFocusOn": "Tab now moves focus. Ctrl+M: Tab indents again.",
     "keyboard.tabMovesFocusOff": "Tab now inserts 4 spaces. Ctrl+M: Tab moves focus.",
     "keyboard.leaveHint": "Tab indents. To leave: Esc, then Tab (or Ctrl+M).",

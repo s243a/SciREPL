@@ -279,6 +279,8 @@
     "help.shortcutInsertFourSpaces": "৪টি স্পেস ঢোকান",
     "help.shortcutLeaveEditor": "নতুন সেলের এডিটর না চালিয়ে বের হন",
     "help.shortcutTabMovesFocus": "Tab-কে ইন্ডেন্ট ও ফোকাস সরানোর মধ্যে বদলান (যেকোনো কোড এডিটর)",
+    "help.shortcutArrowGroups": "সেল, নোটবুক ও মেনু আইটেমের মধ্যে যান; Enter সেল সম্পাদনা করে বা নোটবুক খোলে",
+    "help.shortcutRenameNotebook": "নির্বাচিত নোটবুকের নাম বদলান",
     "keyboard.tabMovesFocusOn": "এখন Tab ফোকাস সরায়। Ctrl+M: Tab আবার ইন্ডেন্ট করে।",
     "keyboard.tabMovesFocusOff": "এখন Tab ৪টি স্পেস ঢোকায়। Ctrl+M: Tab ফোকাস সরায়।",
     "keyboard.leaveHint": "Tab ইন্ডেন্ট করে। বের হতে: Esc, তারপর Tab (অথবা Ctrl+M)।",

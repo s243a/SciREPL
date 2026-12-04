@@ -708,8 +708,16 @@
         if (cellType === 'markdown') pre.className = 'md-source';
         const language = cell ? cell.language : (inputCard.dataset.language || 'python');
         setPreHighlighted(pre, code, language, cellType === 'markdown');
+        const hadFocus = !!textarea && textarea === document.activeElement;
         if (textarea) textarea.replaceWith(pre);
         updateSourceOnlyIndicator(inputCard, code, cellType, language);
+        // Keyboard: leaving the editor (Escape, Ctrl+Enter, a button) puts
+        // focus back on the cell, not on the page.
+        const active = document.activeElement;
+        if (hadFocus || !active || active === document.body) {
+            if (inputCard.tabIndex < 0) inputCard.tabIndex = 0;
+            inputCard.focus();
+        }
 
         // Update label
         const label = inputCard.querySelector('.prompt-icon');
@@ -726,10 +734,17 @@
         const idx = window._cells.findIndex(c => c.id === cellId);
         if (idx === -1) return;
         const cell = window._cells[idx];
+        // Keyboard: focus moves to the next cell (or the previous one).
+        const hadFocus = cell.inputCard && cell.inputCard.contains(document.activeElement);
+        const neighbour = (window._cells[idx + 1] || window._cells[idx - 1] || {}).inputCard;
         if (cell.inputCard) cell.inputCard.remove();
         if (cell.outputCard) cell.outputCard.remove();
         window._cells.splice(idx, 1);
         saveCellsToSession();
+        if (hadFocus) {
+            if (neighbour && neighbour.isConnected) { neighbour.tabIndex = 0; neighbour.focus(); }
+            else document.getElementById('code-input')?.focus();
+        }
     }
 
     // ---- Move cell up/down ----
@@ -2102,6 +2117,22 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         window.SciModalKeys.wire(helpModal, helpBtn);
         window.SciModalKeys.wire(document.getElementById('menu-modal'), menuBtn);
         window.SciModalKeys.wire(document.getElementById('settings-modal'), menuBtn);
+    }
+
+    // Arrow keys: Up/Down between the Menu's buttons; between cells.
+    if (window.SciRoving) {
+        window.SciRoving.list(document.querySelector('#menu-modal .menu-grid'));
+        window.SciRoving.group(document.getElementById('repl'), {
+            items: '.card-input',
+            inner: 'button',
+            axis: 'vertical',
+            // Enter on a cell edits it (or returns to its open editor).
+            activate: (card) => {
+                const editor = card.querySelector('.cell-editor');
+                if (editor) editor.focus();
+                else card.querySelector('.cell-edit-btn')?.click();
+            },
+        });
     }
 
     // ---- Search within notebook (Ctrl+F) ----

@@ -288,6 +288,8 @@
     "help.shortcutInsertFourSpaces": "Insertar 4 espacios",
     "help.shortcutLeaveEditor": "Salir del editor de celda nueva sin ejecutarla",
     "help.shortcutTabMovesFocus": "Alternar Tab entre sangrar y mover el foco (cualquier editor de código)",
+    "help.shortcutArrowGroups": "Moverse entre celdas, cuadernos y elementos del menú; Enter edita la celda o abre el cuaderno",
+    "help.shortcutRenameNotebook": "Cambiar el nombre del cuaderno seleccionado",
     "keyboard.tabMovesFocusOn": "Tab ahora mueve el foco. Ctrl+M: Tab vuelve a sangrar.",
     "keyboard.tabMovesFocusOff": "Tab ahora inserta 4 espacios. Ctrl+M: Tab mueve el foco.",
     "keyboard.leaveHint": "Tab sangra. Para salir: Esc y luego Tab (o Ctrl+M).",

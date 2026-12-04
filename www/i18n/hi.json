@@ -279,6 +279,8 @@
     "help.shortcutInsertFourSpaces": "4 स्पेस डालें",
     "help.shortcutLeaveEditor": "नए सेल एडिटर से उसे चलाए बिना बाहर निकलें",
     "help.shortcutTabMovesFocus": "Tab को इंडेंट करने और फ़ोकस बदलने के बीच बदलें (कोई भी कोड एडिटर)",
+    "help.shortcutArrowGroups": "सेल, नोटबुक और मेन्यू आइटम के बीच जाएँ; Enter सेल संपादित करता है या नोटबुक खोलता है",
+    "help.shortcutRenameNotebook": "चुनी गई नोटबुक का नाम बदलें",
     "keyboard.tabMovesFocusOn": "अब Tab फ़ोकस बदलता है। Ctrl+M: Tab फिर से इंडेंट करता है।",
     "keyboard.tabMovesFocusOff": "अब Tab 4 स्पेस डालता है। Ctrl+M: Tab फ़ोकस बदलता है।",
     "keyboard.leaveHint": "Tab इंडेंट करता है। बाहर निकलने के लिए: Esc, फिर Tab (या Ctrl+M)।",

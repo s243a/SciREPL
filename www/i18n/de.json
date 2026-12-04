@@ -296,6 +296,8 @@
     "help.shortcutInsertFourSpaces": "4 Leerzeichen einfügen",
     "help.shortcutLeaveEditor": "Editor für neue Zellen verlassen, ohne auszuführen",
     "help.shortcutTabMovesFocus": "Tab zwischen Einrücken und Fokuswechsel umschalten (jeder Code-Editor)",
+    "help.shortcutArrowGroups": "Zwischen Zellen, Notizbüchern und Menüeinträgen wechseln; Enter bearbeitet die Zelle oder öffnet das Notizbuch",
+    "help.shortcutRenameNotebook": "Ausgewähltes Notizbuch umbenennen",
     "keyboard.tabMovesFocusOn": "Tab wechselt jetzt den Fokus. Ctrl+M: Tab rückt wieder ein.",
     "keyboard.tabMovesFocusOff": "Tab fügt jetzt 4 Leerzeichen ein. Ctrl+M: Tab wechselt den Fokus.",
     "keyboard.leaveHint": "Tab rückt ein. Zum Verlassen: Esc, dann Tab (oder Ctrl+M).",

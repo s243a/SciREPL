@@ -279,6 +279,8 @@
     "help.shortcutInsertFourSpaces": "공백 4개 삽입",
     "help.shortcutLeaveEditor": "새 셀 편집기를 실행하지 않고 나가기",
     "help.shortcutTabMovesFocus": "Tab을 들여쓰기와 포커스 이동 사이에서 전환 (모든 코드 편집기)",
+    "help.shortcutArrowGroups": "셀, 노트북, 메뉴 항목 사이를 이동합니다. Enter는 셀을 편집하거나 노트북을 엽니다",
+    "help.shortcutRenameNotebook": "선택한 노트북 이름 바꾸기",
     "keyboard.tabMovesFocusOn": "이제 Tab이 포커스를 이동합니다. Ctrl+M: Tab이 다시 들여씁니다.",
     "keyboard.tabMovesFocusOff": "이제 Tab이 공백 4개를 삽입합니다. Ctrl+M: Tab이 포커스를 이동합니다.",
     "keyboard.leaveHint": "Tab은 들여쓰기합니다. 나가려면 Esc 후 Tab (또는 Ctrl+M).",

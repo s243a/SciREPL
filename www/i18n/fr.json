@@ -293,6 +293,8 @@
     "help.shortcutInsertFourSpaces": "Insérer 4 espaces",
     "help.shortcutLeaveEditor": "Quitter l’éditeur de nouvelle cellule sans l’exécuter",
     "help.shortcutTabMovesFocus": "Basculer Tab entre indentation et déplacement du focus (tout éditeur de code)",
+    "help.shortcutArrowGroups": "Passer d’une cellule, d’un carnet ou d’un élément de menu à l’autre ; Entrée modifie la cellule ou ouvre le carnet",
+    "help.shortcutRenameNotebook": "Renommer le carnet sélectionné",
     "keyboard.tabMovesFocusOn": "Tab déplace maintenant le focus. Ctrl+M : Tab indente à nouveau.",
     "keyboard.tabMovesFocusOff": "Tab insère maintenant 4 espaces. Ctrl+M : Tab déplace le focus.",
     "keyboard.leaveHint": "Tab indente. Pour sortir : Échap, puis Tab (ou Ctrl+M).",

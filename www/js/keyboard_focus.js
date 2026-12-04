@@ -45,9 +45,13 @@
             document.body.appendChild(announcer);
         }
         announcer.textContent = text;
+        // Above the input bar, so it doesn't sit on the text being typed.
+        const bar = document.getElementById('input-bar');
+        const top = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+        announcer.style.bottom = `${Math.max(16, Math.round(window.innerHeight - top + 12))}px`;
         announcer.classList.add('visible');
         clearTimeout(announceTimer);
-        announceTimer = setTimeout(() => announcer.classList.remove('visible'), 3000);
+        announceTimer = setTimeout(() => announcer.classList.remove('visible'), 6000);
     }
 
     function setTabMovesFocus(on) {
@@ -236,6 +240,140 @@
         }).observe(modal, { attributes: true, attributeFilter: ['class'] });
     }
 
+    /**
+     * Arrow keys within a group of controls (the notebook list, the cells):
+     * the group is one Tab stop, and arrows move between its items.
+     *
+     *   container  stays in the DOM; items may be re-rendered inside it
+     *   items      selector for the items (made focusable here)
+     *   current    optional selector for the item that should hold the Tab
+     *              stop (the active notebook); otherwise the last one focused
+     *   inner      selector for controls inside an item; they are tabbable
+     *              only in the current item
+     *   axis       'vertical' (Up/Down) or 'horizontal' (Left/Right, flipped
+     *              in right-to-left)
+     *   activate   Enter/Space on an item (keys inside an item's controls or
+     *              its editor are never taken)
+     *   keys       optional (item, event) => true when it handled the key
+     */
+    function rovingGroup(container, options) {
+        if (!container || container.__sciRoving) return;
+        container.__sciRoving = true;
+        const { items: itemSel, current: currentSel, inner: innerSel = 'button', axis = 'vertical', activate, keys } = options;
+        let lastItem = null;
+        let restoreFocus = false;
+        let scheduled = false;
+
+        const list = () => [...container.querySelectorAll(itemSel)].filter(visible);
+        const currentItem = (all) => {
+            if (lastItem && all.includes(lastItem)) return lastItem;
+            if (currentSel) {
+                const c = all.find((el) => el.matches(currentSel));
+                if (c) return c;
+            }
+            return all[0] || null;
+        };
+        const setCurrent = (item, all = list()) => {
+            for (const el of all) {
+                el.tabIndex = el === item ? 0 : -1;
+                for (const control of el.querySelectorAll(innerSel)) {
+                    if (el === item) {
+                        if (control.dataset.sciRovingInner) {
+                            control.removeAttribute('tabindex');
+                            delete control.dataset.sciRovingInner;
+                        }
+                    } else if (control.getAttribute('tabindex') !== '-1') {
+                        control.tabIndex = -1;
+                        control.dataset.sciRovingInner = '1';
+                    }
+                }
+            }
+            lastItem = item;
+        };
+        const sync = () => {
+            scheduled = false;
+            const all = list();
+            if (!all.length) return;
+            const item = currentItem(all);
+            setCurrent(item, all);
+            if (!restoreFocus) return;
+            // After Enter the group may re-render later (switching notebook
+            // loads it first): wait until the focused item has gone, then
+            // focus the new current one. Give up if focus went elsewhere.
+            const a = document.activeElement;
+            if (Date.now() > restoreFocus) restoreFocus = false;
+            else if (!a || a === document.body || !a.isConnected) { item.focus(); restoreFocus = false; }
+            else if (!container.contains(a)) restoreFocus = false;
+        };
+        const schedule = () => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(sync);
+        };
+        new MutationObserver(schedule).observe(container, { childList: true, subtree: true });
+        sync();
+
+        container.addEventListener('focusin', (e) => {
+            const item = e.target.closest ? e.target.closest(itemSel) : null;
+            if (item && container.contains(item) && item !== lastItem) setCurrent(item);
+        });
+
+        container.addEventListener('keydown', (e) => {
+            const item = e.target.closest ? e.target.closest(itemSel) : null;
+            // Only keys on the item itself: never from its buttons or editor.
+            if (!item || e.target !== item || e.altKey || e.ctrlKey || e.metaKey) return;
+            const all = list();
+            const i = all.indexOf(item);
+            const rtl = getComputedStyle(container).direction === 'rtl';
+            const prevKey = axis === 'vertical' ? 'ArrowUp' : (rtl ? 'ArrowRight' : 'ArrowLeft');
+            const nextKey = axis === 'vertical' ? 'ArrowDown' : (rtl ? 'ArrowLeft' : 'ArrowRight');
+            let to = null;
+            if (e.key === prevKey) to = all[Math.max(0, i - 1)];
+            else if (e.key === nextKey) to = all[Math.min(all.length - 1, i + 1)];
+            else if (e.key === 'Home') to = all[0];
+            else if (e.key === 'End') to = all[all.length - 1];
+            if (to) {
+                e.preventDefault();
+                setCurrent(to, all);
+                to.focus();
+                to.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                return;
+            }
+            if ((e.key === 'Enter' || e.key === ' ') && activate && !e.shiftKey) {
+                e.preventDefault();
+                // The item may be re-rendered: put focus back on the new one.
+                restoreFocus = Date.now() + 5000;
+                activate(item, e);
+                schedule();
+                return;
+            }
+            if (keys && keys(item, e)) e.preventDefault();
+        });
+
+        return { sync: schedule, focusCurrent: () => { restoreFocus = Date.now() + 5000; schedule(); } };
+    }
+
+    /** Up/Down/Home/End between the buttons of a list (the Menu); Tab unchanged. */
+    function arrowList(container, selector = 'button') {
+        if (!container || container.__sciArrowList) return;
+        container.__sciArrowList = true;
+        container.addEventListener('keydown', (e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            const all = [...container.querySelectorAll(selector)].filter((el) => visible(el) && !el.disabled);
+            const i = all.indexOf(e.target);
+            if (i < 0) return;
+            let to = null;
+            if (e.key === 'ArrowUp') to = all[(i - 1 + all.length) % all.length];
+            else if (e.key === 'ArrowDown') to = all[(i + 1) % all.length];
+            else if (e.key === 'Home') to = all[0];
+            else if (e.key === 'End') to = all[all.length - 1];
+            if (!to) return;
+            e.preventDefault();
+            to.focus();
+        });
+    }
+
     window.SciTabIndent = { attach, isTabMovingFocus: () => tabMovesFocus };
     window.SciModalKeys = { wire: wireModal };
+    window.SciRoving = { group: rovingGroup, list: arrowList };
 })();
