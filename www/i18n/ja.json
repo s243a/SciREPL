@@ -282,6 +282,8 @@
     "help.shortcutTabMovesFocus": "Tab をインデントとフォーカス移動で切り替える（すべてのコードエディター）",
     "keyboard.tabMovesFocusOn": "Tab でフォーカスが移動します。Ctrl+M で再びインデントします。",
     "keyboard.tabMovesFocusOff": "Tab で 4 つのスペースを挿入します。Ctrl+M でフォーカス移動に切り替えます。",
+    "keyboard.leaveHint": "Tab でインデントします。離れるには Esc の後に Tab（または Ctrl+M）。",
+    "keyboard.leaveHintCtrlM": "Tab でインデントします。編集を残したまま離れるには Ctrl+M の後に Tab。",
     "help.shortcutAtEndOfLine": "行末",
     "help.shortcutSuppressOutput": "出力を抑制",
     "help.documentation": "ドキュメント",

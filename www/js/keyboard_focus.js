@@ -16,6 +16,9 @@
  * Tab with Ctrl, Alt or Meta, and Tab during IME composition, are never
  * taken: those belong to the browser and the input method.
  *
+ * The first indent after the editor gets focus shows a short notice naming
+ * the way out, so someone stuck in the editor need not find Help first.
+ *
  * SciModalKeys gives a dialog Escape-to-close, moves focus into it when it
  * opens, and returns focus to the control that opened it when Escape closes it.
  */
@@ -79,6 +82,16 @@
         textarea.__sciTabIndent = true;
         const escapeThenTab = options.escapeThenTab !== false;
         let armed = false;
+        // The way out is told from the editor itself: in a short notice on
+        // the first indent after each focus, and to screen readers on focus.
+        const hint = () => escapeThenTab
+            ? tr('keyboard.leaveHint', 'Tab indents. To leave: Esc, then Tab (or Ctrl+M).')
+            : tr('keyboard.leaveHintCtrlM', 'Tab indents. To leave and keep your edit: Ctrl+M, then Tab.');
+        let hinted = false;
+        textarea.addEventListener('focus', () => {
+            hinted = false;
+            textarea.setAttribute('aria-description', hint());
+        });
 
         textarea.addEventListener('keydown', (e) => {
             if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isKeyM(e)) {
@@ -95,6 +108,7 @@
                 }
                 e.preventDefault();
                 insertIndent(textarea);
+                if (!hinted) { hinted = true; announce(hint()); }
                 return;
             }
             // Pressing Shift on the way to Shift+Tab must not disarm.

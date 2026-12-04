@@ -281,6 +281,8 @@
     "help.shortcutTabMovesFocus": "Tab을 들여쓰기와 포커스 이동 사이에서 전환 (모든 코드 편집기)",
     "keyboard.tabMovesFocusOn": "이제 Tab이 포커스를 이동합니다. Ctrl+M: Tab이 다시 들여씁니다.",
     "keyboard.tabMovesFocusOff": "이제 Tab이 공백 4개를 삽입합니다. Ctrl+M: Tab이 포커스를 이동합니다.",
+    "keyboard.leaveHint": "Tab은 들여쓰기합니다. 나가려면 Esc 후 Tab (또는 Ctrl+M).",
+    "keyboard.leaveHintCtrlM": "Tab은 들여쓰기합니다. 편집을 유지한 채 나가려면 Ctrl+M 후 Tab.",
     "help.shortcutAtEndOfLine": "줄 끝에",
     "help.shortcutSuppressOutput": "출력 억제",
     "help.documentation": "문서",

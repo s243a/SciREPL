@@ -47,6 +47,12 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await page.keyboard.press('Tab');
         check('composer: Tab indents and keeps focus',
             (await value()) === 'x    ' && (await active()) === 'code-input', JSON.stringify(await value()));
+        const notice = () => page.$eval('#keyboard-focus-status', (el) => el.textContent).catch(() => '');
+        const composerHint = await notice();
+        check('composer: the first indent names the way out (Esc, then Tab; Ctrl+M)',
+            /Esc/.test(composerHint) && /Ctrl\+M/.test(composerHint), composerHint);
+        check('composer: the way out is in its screen-reader description',
+            /Ctrl\+M/.test(await composer.getAttribute('aria-description') || ''));
 
         await page.keyboard.press('Escape');
         await page.keyboard.press('Tab');
@@ -68,9 +74,9 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await composer.focus();
         await page.keyboard.press('Control+m');
         await page.keyboard.press('Tab');
-        const notice = await page.$eval('#keyboard-focus-status', (el) => el.textContent).catch(() => '');
+        const toggled = await notice();
         check('composer: Ctrl+M makes Tab move focus, with a notice',
-            (await active()) !== 'code-input' && (await value()) === 'x    y    ' && /Tab/.test(notice), notice);
+            (await active()) !== 'code-input' && (await value()) === 'x    y    ' && /Tab/.test(toggled) && toggled !== composerHint, toggled);
         await composer.focus();
         await page.keyboard.press('Control+m');
         await page.keyboard.press('Tab');
@@ -138,6 +144,9 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await page.keyboard.press('Tab');
         check('cell editor: Tab indents',
             (await editor.inputValue()) === '1 + 1 + 2    ', JSON.stringify(await editor.inputValue()));
+        const cellHint = await notice();
+        check('cell editor: the first indent names Ctrl+M (Escape would cancel here)',
+            /Ctrl\+M/.test(cellHint) && !/Esc/.test(cellHint), cellHint);
         await page.keyboard.press('Control+m');
         await page.keyboard.press('Tab');
         const editing = await card.evaluate((el) => el.classList.contains('editing') || !!el.querySelector('.editing'));
@@ -152,6 +161,37 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         const cancelled = await page.evaluate((id) => window._cells.find((c) => c.id === id).code, cellId);
         check('cell editor: Escape still cancels the edit',
             cancelled === '1 + 1' && (await card.locator('textarea').count()) === 0, cancelled);
+
+        // --- Files & Storage file editor (shares the helper) ---
+        await page.evaluate(() => {
+            window.__vfsWrites = 0;
+            document.getElementById('prolog-settings-modal').classList.remove('hidden');
+            window.prologSettings._showFilePreview('/kbd-test.pl', {
+                readFile: () => 'fact(a).',
+                writeFile: () => { window.__vfsWrites++; },
+            });
+        });
+        await page.locator('.vfs-preview-edit').click();
+        const fileEditor = page.locator('.vfs-preview-editor');
+        await fileEditor.waitFor({ timeout: 10_000 });
+        const isFileEditor = () => fileEditor.evaluate((el) => el === document.activeElement);
+        await page.keyboard.press('End');
+        await page.keyboard.press('Tab');
+        check('file editor: Tab indents', (await fileEditor.inputValue()) === 'fact(a).    ' && await isFileEditor(),
+            JSON.stringify(await fileEditor.inputValue()));
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Tab');
+        check('file editor: Escape then Tab leaves; the draft is kept, not saved',
+            !(await isFileEditor()) && (await fileEditor.inputValue()) === 'fact(a).    '
+            && (await page.evaluate(() => window.__vfsWrites)) === 0, String(await active()));
+        await fileEditor.focus();
+        await page.keyboard.press('Control+m');
+        await page.keyboard.press('Shift+Tab');
+        check('file editor: Ctrl+M then Shift+Tab leaves; the draft is kept, not saved',
+            !(await isFileEditor()) && (await fileEditor.inputValue()) === 'fact(a).    '
+            && (await page.evaluate(() => window.__vfsWrites)) === 0, String(await active()));
+        await fileEditor.focus();
+        await page.keyboard.press('Control+m');
 
         await ctx.close();
     } catch (e) {

@@ -290,6 +290,8 @@
     "help.shortcutTabMovesFocus": "Alternar Tab entre sangrar y mover el foco (cualquier editor de código)",
     "keyboard.tabMovesFocusOn": "Tab ahora mueve el foco. Ctrl+M: Tab vuelve a sangrar.",
     "keyboard.tabMovesFocusOff": "Tab ahora inserta 4 espacios. Ctrl+M: Tab mueve el foco.",
+    "keyboard.leaveHint": "Tab sangra. Para salir: Esc y luego Tab (o Ctrl+M).",
+    "keyboard.leaveHintCtrlM": "Tab sangra. Para salir sin perder la edición: Ctrl+M y luego Tab.",
     "help.shortcutAtEndOfLine": "al final de la línea",
     "help.shortcutSuppressOutput": "Suprimir la salida",
     "help.documentation": "Documentación",

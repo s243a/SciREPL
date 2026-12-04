@@ -684,6 +684,8 @@
     "help.shortcutTabMovesFocus": "Switch Tab between indenting and moving focus (any code editor)",
     "keyboard.tabMovesFocusOn": "Tab now moves focus. Ctrl+M: Tab indents again.",
     "keyboard.tabMovesFocusOff": "Tab now inserts 4 spaces. Ctrl+M: Tab moves focus.",
+    "keyboard.leaveHint": "Tab indents. To leave: Esc, then Tab (or Ctrl+M).",
+    "keyboard.leaveHintCtrlM": "Tab indents. To leave and keep your edit: Ctrl+M, then Tab.",
     "help.shortcutAtEndOfLine": "at end of line",
     "help.shortcutSuppressOutput": "Suppress output",
     "help.documentation": "Documentation",
