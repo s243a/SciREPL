@@ -636,6 +636,12 @@ class NotebookManager {
      * Render the appropriate notebook selector UI.
      */
     renderSelector() {
+        this._renderSelector();
+        // Keyboard groups re-sync: another notebook's cells may now be shown.
+        document.dispatchEvent(new CustomEvent('scirepl:notebooks-rendered'));
+    }
+
+    _renderSelector() {
         const container = document.getElementById('notebook-selector-container');
         const sidebar = document.getElementById('notebook-sidebar');
 

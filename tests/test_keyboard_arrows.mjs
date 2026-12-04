@@ -7,6 +7,9 @@
 //     focused cell leaves focus on a neighbour.
 //   - Notebooks (sidebar and tabs): reachable by keyboard; arrows move;
 //     Enter switches and focus follows the new active notebook.
+//   - Notebook 2 (its cells live in their own container): switch to it by
+//     keyboard, Tab to its cells, Down, Enter to edit, Escape back to the
+//     cell; again after a reload, and in notebook 1 (hidden at load).
 //   - Menu: Up/Down between its buttons (Tab still works).
 //   - The Tab notice stays long enough to read and sits above the input bar.
 //
@@ -161,8 +164,9 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await page.waitForFunction(() => document.activeElement?.classList.contains('sidebar-notebook-item'), null, { timeout: 5000 })
             .catch(() => {});
         items = await sidebar();
+        const focusNow = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}#${a.id}.${a.className}` : null; });
         check('notebooks: Enter switches notebook and focus stays on it',
-            items.find((i) => i.focused)?.active === true && items.find((i) => i.focused)?.id === items[otherIdx].id, JSON.stringify(items));
+            items.find((i) => i.focused)?.active === true && items.find((i) => i.focused)?.id === items[otherIdx].id, JSON.stringify({ items, focusNow }));
 
         // --- Notebooks: tabs ---
         await page.evaluate(() => window.notebookManager.setUIMode('tabs'));
@@ -184,11 +188,95 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         check('notebooks (tabs): the + tab is a keyboard button', addTabFocusable);
         await page.evaluate(() => window.notebookManager.setUIMode('auto'));
 
+        // --- Cells in notebook 2 (switched to by keyboard), and after reload ---
+        // Each notebook has its own cell container: the arrows must work in
+        // whichever one is shown, not only the first.
+        const shownCells = () => page.evaluate(() => [...document.querySelectorAll('#repl-wrapper .card-input')]
+            .filter((c) => c.getClientRects().length).map((c) => c.dataset.cellId));
+        const focusedCell = () => page.evaluate(() => {
+            const a = document.activeElement;
+            if (!a || !a.classList.contains('card-input')) return null;
+            return { id: a.dataset.cellId, shown: a.getClientRects().length > 0, nb: a.closest('#repl-wrapper > *')?.id };
+        });
+        const activeNb = () => page.evaluate(() => window.notebookManager.getActiveNotebook().id);
+        const nbIds = await page.evaluate(() => window.notebookManager.getNotebooks().map((n) => n.id));
+        const nb2 = nbIds[1];
+        console.log('  … notebook 2: adding cells');
+        await page.evaluate((id) => window.notebookManager.switchTo(id), nb2);
+        await page.waitForFunction(() => document.getElementById('status-badge')?.className === 'ready', null, { timeout: 60_000 });
+        for (const code of ['x = 10', 'y = 20']) {
+            await page.locator('#code-input').fill(code);
+            await page.locator('#code-input').focus();
+            await page.keyboard.press('Shift+Enter');
+            await page.waitForFunction((c) => (window._cells || []).some((x) => x.code === c), code, { timeout: TIMEOUT });
+        }
+        await page.waitForFunction(() => document.getElementById('status-badge')?.className === 'ready', null, { timeout: TIMEOUT });
+        await page.evaluate((id) => window.notebookManager.switchTo(id), nbIds[0]);
+        await frame();
+
+        // Sidebar: focus the active notebook, arrow to the target, Enter.
+        const switchByKeyboard = async (targetId) => {
+            await page.waitForFunction(() => document.querySelector('#sidebar-notebook-list .sidebar-notebook-item.active'), null, { timeout: 10_000 });
+            const order = await page.evaluate(() => [...document.querySelectorAll('#sidebar-notebook-list .sidebar-notebook-item')]
+                .map((el) => ({ id: el.dataset.notebookId, active: el.classList.contains('active') })));
+            const from = order.findIndex((o) => o.active), to = order.findIndex((o) => o.id === targetId);
+            await page.focus('#sidebar-notebook-list .sidebar-notebook-item.active');
+            for (let i = from; i !== to; i += (to > from ? 1 : -1)) await page.keyboard.press(to > from ? 'ArrowDown' : 'ArrowUp');
+            await page.keyboard.press('Enter');
+            await page.waitForFunction((id) => window.notebookManager.getActiveNotebook().id === id, targetId, { timeout: 10_000 });
+            await frame();
+        };
+        // From the focused notebook item, Tab until a cell has focus.
+        const tabToCell = async () => {
+            for (let i = 0; i < 20; i++) {
+                await page.keyboard.press('Tab');
+                if (await focusedCell()) return focusedCell();
+            }
+            return null;
+        };
+        const cellPath = async (label) => {
+            const shown = await shownCells();
+            const first = await tabToCell();
+            check(`${label}: Tab from the notebook list reaches this notebook's first cell`,
+                first && first.shown && first.id === shown[0], JSON.stringify({ first, shown }));
+            await page.keyboard.press('ArrowDown');
+            const second = await focusedCell();
+            check(`${label}: Down moves to the next cell`, second && second.shown && second.id === shown[1], JSON.stringify(second));
+            await page.keyboard.press('Enter');
+            const editing = await page.waitForFunction(() => document.activeElement?.classList.contains('cell-editor')
+                && document.activeElement.getClientRects().length > 0, null, { timeout: 5000 }).then(() => true, () => false);
+            check(`${label}: Enter edits that cell`, editing);
+            await page.keyboard.press('Escape');
+            await frame();
+            const back = await focusedCell();
+            check(`${label}: Escape returns focus to the cell`, back && back.id === shown[1] && back.shown, JSON.stringify(back));
+        };
+
+        await switchByKeyboard(nb2);
+        check('notebook 2: switched by keyboard', (await activeNb()) === nb2);
+        await cellPath('notebook 2');
+
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true, null, { timeout: TIMEOUT });
+        await page.waitForFunction(() => document.getElementById('status-badge')?.className === 'ready', null, { timeout: TIMEOUT });
+        await page.waitForFunction(() => (window._cells || []).length >= 2, null, { timeout: TIMEOUT });
+        await frame();
+        check('notebook 2 after reload: still the active notebook', (await activeNb()) === nb2, await activeNb());
+        await page.focus('#sidebar-notebook-list .sidebar-notebook-item.active');
+        await cellPath('notebook 2 after reload');
+
+        // Notebook 1 was hidden when the page loaded: its cells too.
+        await switchByKeyboard(nbIds[0]);
+        await cellPath('notebook 1 after reload');
+
         // --- The Tab notice ---
         await page.locator('#code-input').fill('');
         await page.locator('#code-input').click();
         await page.keyboard.press('Tab');
+        const atTab = await page.evaluate(() => ({ shown: document.getElementById('keyboard-focus-status')?.classList.contains('visible'),
+            value: JSON.stringify(document.getElementById('code-input').value), active: document.activeElement?.id, t: performance.now() }));
         await page.waitForTimeout(4000);
+        console.log('  … notice at Tab:', JSON.stringify(atTab), 'now', await page.evaluate(() => performance.now()));
         const notice = await page.evaluate(() => {
             const el = document.getElementById('keyboard-focus-status');
             const bar = document.getElementById('input-bar').getBoundingClientRect();

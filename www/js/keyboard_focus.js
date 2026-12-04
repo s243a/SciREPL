@@ -257,16 +257,21 @@
      *   keys       optional (item, event) => true when it handled the key
      */
     function rovingGroup(container, options) {
-        if (!container || container.__sciRoving) return;
-        container.__sciRoving = true;
+        if (!container) return null;
+        if (container.__sciRoving) return container.__sciRoving;
         const { items: itemSel, current: currentSel, inner: innerSel = 'button', axis = 'vertical', activate, keys } = options;
         let lastItem = null;
         let restoreFocus = false;
+        let activated = null; // the item Enter was pressed on
         let scheduled = false;
 
         const list = () => [...container.querySelectorAll(itemSel)].filter(visible);
         const currentItem = (all) => {
             if (lastItem && all.includes(lastItem)) return lastItem;
+            // A group can span several containers (one per notebook): keep
+            // each one's own current item when it is shown again.
+            const kept = all.find((el) => el.tabIndex === 0);
+            if (kept) return kept;
             if (currentSel) {
                 const c = all.find((el) => el.matches(currentSel));
                 if (c) return c;
@@ -301,9 +306,10 @@
             // loads it first): wait until the focused item has gone, then
             // focus the new current one. Give up if focus went elsewhere.
             const a = document.activeElement;
+            const lost = !a || a === document.body || !a.isConnected;
             if (Date.now() > restoreFocus) restoreFocus = false;
-            else if (!a || a === document.body || !a.isConnected) { item.focus(); restoreFocus = false; }
-            else if (!container.contains(a)) restoreFocus = false;
+            else if (lost && !(activated && activated.isConnected)) { item.focus(); restoreFocus = false; }
+            else if (!lost && a !== activated) restoreFocus = false; // focus went on (an editor, elsewhere)
         };
         const schedule = () => {
             if (scheduled) return;
@@ -343,6 +349,7 @@
                 e.preventDefault();
                 // The item may be re-rendered: put focus back on the new one.
                 restoreFocus = Date.now() + 5000;
+                activated = item;
                 activate(item, e);
                 schedule();
                 return;
@@ -350,7 +357,9 @@
             if (keys && keys(item, e)) e.preventDefault();
         });
 
-        return { sync: schedule, focusCurrent: () => { restoreFocus = Date.now() + 5000; schedule(); } };
+        const handle = { sync: schedule, focusCurrent: () => { restoreFocus = Date.now() + 5000; activated = null; schedule(); } };
+        container.__sciRoving = handle;
+        return handle;
     }
 
     /** Up/Down/Home/End between the buttons of a list (the Menu); Tab unchanged. */

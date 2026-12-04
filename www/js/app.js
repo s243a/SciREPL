@@ -2122,7 +2122,9 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
     // Arrow keys: Up/Down between the Menu's buttons; between cells.
     if (window.SciRoving) {
         window.SciRoving.list(document.querySelector('#menu-modal .menu-grid'));
-        window.SciRoving.group(document.getElementById('repl'), {
+        // Every notebook has its own cell container inside #repl-wrapper;
+        // only the shown one's cells count (hidden ones are filtered out).
+        const cellGroup = window.SciRoving.group(document.getElementById('repl-wrapper'), {
             items: '.card-input',
             inner: 'button',
             axis: 'vertical',
@@ -2133,6 +2135,8 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 else card.querySelector('.cell-edit-btn')?.click();
             },
         });
+        // Showing another notebook changes only a style: re-sync then.
+        if (cellGroup) document.addEventListener('scirepl:notebooks-rendered', () => cellGroup.sync());
     }
 
     // ---- Search within notebook (Ctrl+F) ----
