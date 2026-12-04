@@ -122,6 +122,9 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await composer.focus();
         await page.keyboard.press('Shift+Enter');
         await page.waitForFunction(() => (window._cells || []).some((c) => c.code === '1 + 1'), null, { timeout: TIMEOUT });
+        // Snapshot only after the run has finished, so the cell is not still changing.
+        await page.waitForFunction(() => document.getElementById('status-badge')?.className === 'ready', null, { timeout: TIMEOUT });
+        await page.waitForTimeout(500);
         const cellId = await page.evaluate(() => window._cells.find((c) => c.code === '1 + 1').id);
         const card = page.locator(`[data-cell-id="${cellId}"]`).first();
         const runsBefore = await page.evaluate((id) => JSON.stringify(window._cells.find((c) => c.id === id)), cellId);

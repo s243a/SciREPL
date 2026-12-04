@@ -54,6 +54,15 @@
             : tr('keyboard.tabMovesFocusOff', 'Tab now inserts 4 spaces. Ctrl+M: Tab moves focus.'));
     }
 
+    // The key labelled M: by e.key on Latin layouts (AZERTY's M is not at
+    // KeyM), by position only where the layout has no Latin letters.
+    function isKeyM(e) {
+        const k = String(e.key || '').toLowerCase();
+        if (k === 'm') return true;
+        if (/^[a-z]$/.test(k)) return false;
+        return e.code === 'KeyM';
+    }
+
     function insertIndent(textarea) {
         const start = textarea.selectionStart;
         const end = textarea.selectionEnd;
@@ -72,7 +81,7 @@
         let armed = false;
 
         textarea.addEventListener('keydown', (e) => {
-            if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.code === 'KeyM') {
+            if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isKeyM(e)) {
                 e.preventDefault();
                 armed = false;
                 setTabMovesFocus(!tabMovesFocus);
