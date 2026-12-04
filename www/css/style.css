@@ -1020,6 +1020,26 @@ pre[data-example-lang] [data-i18n] {
     cursor: pointer;
 }
 
+/* Ctrl+M "Tab moves focus" notice (keyboard_focus.js). */
+.keyboard-focus-status {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 32px);
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: var(--bg-secondary, #333);
+    color: var(--text-primary, #fff);
+    border: 1px solid var(--border, #666);
+    font-size: 0.9em;
+    z-index: 10000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+}
+.keyboard-focus-status.visible { opacity: 1; }
+
 /* Screen-reader-only text (live regions, hidden copy buffer). */
 .visually-hidden {
     position: absolute !important;

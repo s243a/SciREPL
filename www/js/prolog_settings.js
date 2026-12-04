@@ -824,14 +824,9 @@ class PrologSettings {
                     e.preventDefault();
                     saveBtn.click();
                 }
-                if (e.key === 'Tab') {
-                    e.preventDefault();
-                    const start = textarea.selectionStart;
-                    const end = textarea.selectionEnd;
-                    textarea.value = textarea.value.substring(0, start) + '    ' + textarea.value.substring(end);
-                    textarea.selectionStart = textarea.selectionEnd = start + 4;
-                }
             });
+            // Tab indents; Escape then Tab moves focus out (keyboard_focus.js).
+            if (window.SciTabIndent) window.SciTabIndent.attach(textarea);
 
         } catch (e) {
             this.filePreview.replaceChildren(this._emptyMessage(

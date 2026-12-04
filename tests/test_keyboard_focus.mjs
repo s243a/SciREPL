@@ -1,0 +1,161 @@
+// Playwright test: keyboard users can leave the code editors and reach the
+// header (Windows pilot run 4 found Tab trapped in the composer).
+//
+// Real key presses only; every check reads document.activeElement. The draft
+// in an editor must survive leaving it: not changed, not run, not discarded.
+// The existing-cell editor keeps Escape = cancel.
+import { chromium } from 'playwright';
+
+const TIMEOUT = 180_000;
+const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
+
+(async () => {
+    const browser = await chromium.launch({ headless: true });
+    let allPassed = true, count = 0;
+    const check = (name, passed, detail) => {
+        count++;
+        if (!passed) allPassed = false;
+        console.log(`  [${passed ? 'PASS' : 'FAIL'}] ${name}${detail !== undefined ? ': ' + detail : ''}`);
+    };
+
+    try {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addInitScript(() => {
+            localStorage.setItem('scirepl_privacy_accepted', '1');
+            localStorage.setItem('scirepl_onboarding_seen', '1');
+            addEventListener('DOMContentLoaded', () => {
+                const v = window.KERNEL_CONFIG?.app?.version;
+                if (v) localStorage.setItem('scirepl_whats_new_seen_version', v);
+            }, { once: true });
+        });
+        const page = await ctx.newPage();
+        page.on('pageerror', (e) => console.log('  [pageerror]', e.message));
+        await page.goto(APP_URL, { waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true, null, { timeout: TIMEOUT });
+        await page.waitForFunction(() => document.getElementById('status-badge')?.className === 'ready', null, { timeout: TIMEOUT });
+
+        const active = () => page.evaluate(() => {
+            const a = document.activeElement;
+            return a ? (a.id || a.className || a.tagName) : null;
+        });
+        const value = () => page.$eval('#code-input', (el) => el.value);
+        const composer = page.locator('#code-input');
+
+        // --- New-cell composer ---
+        await composer.click();
+        await page.keyboard.type('x');
+        await page.keyboard.press('Tab');
+        check('composer: Tab indents and keeps focus',
+            (await value()) === 'x    ' && (await active()) === 'code-input', JSON.stringify(await value()));
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Tab');
+        check('composer: Escape then Tab leaves without changing the draft',
+            (await active()) !== 'code-input' && (await value()) === 'x    ', `${await active()} ${JSON.stringify(await value())}`);
+
+        await composer.focus();
+        await page.keyboard.press('Escape');
+        await page.keyboard.type('y');
+        await page.keyboard.press('Tab');
+        check('composer: a key after Escape disarms it (Tab indents again)',
+            (await active()) === 'code-input' && (await value()) === 'x    y    ', JSON.stringify(await value()));
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Shift+Tab');
+        check('composer: Escape then Shift+Tab leaves backwards',
+            (await active()) !== 'code-input' && (await value()) === 'x    y    ', String(await active()));
+
+        await composer.focus();
+        await page.keyboard.press('Control+m');
+        await page.keyboard.press('Tab');
+        const notice = await page.$eval('#keyboard-focus-status', (el) => el.textContent).catch(() => '');
+        check('composer: Ctrl+M makes Tab move focus, with a notice',
+            (await active()) !== 'code-input' && (await value()) === 'x    y    ' && /Tab/.test(notice), notice);
+        await composer.focus();
+        await page.keyboard.press('Control+m');
+        await page.keyboard.press('Tab');
+        check('composer: Ctrl+M again restores indenting',
+            (await active()) === 'code-input' && (await value()) === 'x    y        ', JSON.stringify(await value()));
+
+        // --- Keyboard-only: composer → header ☰ → Settings → Escape ---
+        await page.keyboard.press('Escape');
+        let reached = false;
+        for (let i = 0; i < 60 && !reached; i++) {
+            await page.keyboard.press('Shift+Tab');
+            reached = (await active()) === 'menu-btn';
+        }
+        check('keyboard alone reaches the header menu button from the composer', reached, String(await active()));
+        await page.keyboard.press('Enter');
+        const menuOpen = await page.waitForFunction(() => {
+            const m = document.getElementById('menu-modal');
+            return !m.classList.contains('hidden') && m.contains(document.activeElement);
+        }, null, { timeout: 2000 }).then(() => true, () => false);
+        check('Enter opens the menu and focus moves into it', menuOpen, String(await active()));
+
+        let onSettings = false;
+        for (let i = 0; i < 60 && !onSettings; i++) {
+            await page.keyboard.press('Tab');
+            onSettings = (await active()) === 'btn-settings';
+        }
+        check('Tab reaches Settings in the menu', onSettings, String(await active()));
+        await page.keyboard.press('Enter');
+        const settingsOpen = await page.waitForFunction(() => {
+            const m = document.getElementById('settings-modal');
+            return !m.classList.contains('hidden') && m.contains(document.activeElement);
+        }, null, { timeout: 2000 }).then(() => true, () => false);
+        check('Enter opens Settings and focus moves into it', settingsOpen, String(await active()));
+        await page.keyboard.press('Escape');
+        const settingsClosed = await page.evaluate(() => document.getElementById('settings-modal').classList.contains('hidden')
+            && document.getElementById('menu-modal').classList.contains('hidden'));
+        check('Escape closes Settings and returns focus to the header menu button',
+            settingsClosed && (await active()) === 'menu-btn', String(await active()));
+
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');
+        check('Escape closes the menu and returns focus to the menu button',
+            (await page.$eval('#menu-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'menu-btn',
+            String(await active()));
+        check('the composer draft survived the trip', (await value()) === 'x    y        ', JSON.stringify(await value()));
+
+        // --- Existing-cell editor ---
+        await composer.fill('1 + 1');
+        await composer.focus();
+        await page.keyboard.press('Shift+Enter');
+        await page.waitForFunction(() => (window._cells || []).some((c) => c.code === '1 + 1'), null, { timeout: TIMEOUT });
+        const cellId = await page.evaluate(() => window._cells.find((c) => c.code === '1 + 1').id);
+        const card = page.locator(`[data-cell-id="${cellId}"]`).first();
+        const runsBefore = await page.evaluate((id) => JSON.stringify(window._cells.find((c) => c.id === id)), cellId);
+
+        await card.locator('.cell-edit-btn').first().click();
+        const editor = card.locator('textarea').first();
+        await editor.waitFor({ timeout: 10_000 });
+        await editor.focus();
+        await page.keyboard.press('End');
+        await page.keyboard.type(' + 2');
+        await page.keyboard.press('Tab');
+        check('cell editor: Tab indents',
+            (await editor.inputValue()) === '1 + 1 + 2    ', JSON.stringify(await editor.inputValue()));
+        await page.keyboard.press('Control+m');
+        await page.keyboard.press('Tab');
+        const editing = await card.evaluate((el) => el.classList.contains('editing') || !!el.querySelector('.editing'));
+        const cellAfter = await page.evaluate((id) => JSON.stringify(window._cells.find((c) => c.id === id)), cellId);
+        check('cell editor: Ctrl+M then Tab leaves; the draft is kept, not run or saved',
+            (await active()) !== 'TEXTAREA' && !(await editor.evaluate((el) => el === document.activeElement))
+            && editing && (await editor.inputValue()) === '1 + 1 + 2    ' && cellAfter === runsBefore,
+            `${await active()} editing=${editing}`);
+        await editor.focus();
+        await page.keyboard.press('Control+m');
+        await page.keyboard.press('Escape');
+        const cancelled = await page.evaluate((id) => window._cells.find((c) => c.id === id).code, cellId);
+        check('cell editor: Escape still cancels the edit',
+            cancelled === '1 + 1' && (await card.locator('textarea').count()) === 0, cancelled);
+
+        await ctx.close();
+    } catch (e) {
+        check('test ran to completion', false, e.message);
+    } finally {
+        await browser.close();
+    }
+    console.log(`\n${allPassed ? 'All' : 'NOT all'} ${count} keyboard-focus checks passed.`);
+    process.exit(allPassed ? 0 : 1);
+})();

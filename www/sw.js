@@ -1,7 +1,7 @@
 // Service Worker for SciREPL PWA
 // Caches app shell on install, caches CDN runtimes (Pyodide, swipl-wasm) on first fetch.
 
-const CACHE_VERSION = 'v261';
+const CACHE_VERSION = 'v262';
 
 // Marker entry recording whether an app cache finished installing. Stored in
 // the cache itself so the answer travels with it and survives a restart.
@@ -96,6 +96,7 @@ const APP_SHELL = [
   './js/text_zoom.js',
   './js/composer_fit.js',
   './js/composer_collapse.js',
+  './js/keyboard_focus.js',
   './js/notebook_manager.js',
   './js/prolog_settings.js',
   './js/prolog_vfs.js',

@@ -156,6 +156,9 @@ jobs:
       - name: Composer Run button fits long-label locales
         run: npm run test:composer-fit
 
+      - name: Keyboard can leave the code editors and reach the header
+        run: npm run test:keyboard-focus
+
       - name: Short-landscape composer collapse
         run: npm run test:landscape-composer
 
