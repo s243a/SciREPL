@@ -683,14 +683,10 @@
             if (e.key === 'Escape') {
                 exitEditMode(inputCard, cellId, currentCode, false);
             }
-            if (e.key === 'Tab') {
-                e.preventDefault();
-                const start = textarea.selectionStart;
-                const end = textarea.selectionEnd;
-                textarea.value = textarea.value.substring(0, start) + '    ' + textarea.value.substring(end);
-                textarea.selectionStart = textarea.selectionEnd = start + 4;
-            }
         });
+        // Tab indents. Escape keeps its meaning here (cancel the edit), so
+        // the way out that keeps the draft is Ctrl+M (keyboard_focus.js).
+        if (window.SciTabIndent) window.SciTabIndent.attach(textarea, { escapeThenTab: false });
 
         textarea.focus();
     }
@@ -2082,14 +2078,9 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 }
             }
         }
-        if (e.key === 'Tab') {
-            e.preventDefault();
-            const start = input.selectionStart;
-            const end = input.selectionEnd;
-            input.value = input.value.substring(0, start) + '    ' + input.value.substring(end);
-            input.selectionStart = input.selectionEnd = start + 4;
-        }
     });
+    // Tab indents; Escape then Tab moves focus out (keyboard_focus.js).
+    if (window.SciTabIndent) window.SciTabIndent.attach(input);
 
     input.addEventListener('input', autoResize);
 
@@ -2104,6 +2095,14 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
     helpModal.addEventListener('click', (e) => {
         if (e.target === helpModal) helpModal.classList.add('hidden');
     });
+
+    // Keyboard: Escape closes these dialogs and returns focus to the header.
+    if (window.SciModalKeys) {
+        const menuBtn = document.getElementById('menu-btn');
+        window.SciModalKeys.wire(helpModal, helpBtn);
+        window.SciModalKeys.wire(document.getElementById('menu-modal'), menuBtn);
+        window.SciModalKeys.wire(document.getElementById('settings-modal'), menuBtn);
+    }
 
     // ---- Search within notebook (Ctrl+F) ----
 

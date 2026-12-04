@@ -756,20 +756,39 @@ inputs below):
 4. **Listing and declarations.** Privacy and support links, age rating, the
    `runFullTrust` justification, and listing and reviewer notes that say
    which runtimes ship offline and which runtimes and packages download on
-   demand. Start with a Private audience and check the Store-installed build
-   before going public.
+   demand. The notes must not say the internet is used only for downloads:
+   notebook code can also fetch URLs the user asks for. Open the exact
+   privacy URL entered in Partner Center and check it against the Windows
+   build.
 
 Can wait: the R packages banner, untranslated R output, and the zoom/sidebar
-ideas. The keyboard trap from run 4 doesn't block a private test, but needs a
-focus escape before public release; leave the Store accessibility declaration
-unchecked until keyboard use is tested.
+ideas. Leave the Store accessibility declaration unchecked until keyboard use
+passes on installed Windows (run 10).
 
-**Before public release** (from run 9): prove DOCX export and cached R
-offline **after an upgrade**. In the next Windows test, after upgrading,
-disconnect, run the offline check, then start SciREPL cold with Auto-download
-runtimes off, export a new DOCX (no prompt; output and formula in the file),
-and rerun the cached R cell (no prompt). Run 9 checked these only online,
-which does not rule out a network fetch.
+**The plan after run 9** (owner and dot, December 3, 2026): fix the release
+blockers first, then make **one Public, direct-link-only submission**
+(available but not discoverable in Store search; the link goes on a testing
+page). A Public submission cannot go back to Private audience, so it waits
+for run 10. In Submission options use the **manual publishing hold**, so
+certification does not set the launch time; once published, install from the
+Store and smoke-test before posting the link.
+
+**Run 10** (before that submission):
+
+1. **Keyboard** (the run 4 trap). Both editors: on installed Windows, leave
+   the new-cell composer (Esc, then Tab) and the existing-cell editor
+   (Ctrl+M, then Tab) without changing, running or discarding the draft;
+   Escape still cancels a cell edit. Then keyboard only: ☰ Menu → Settings →
+   Escape, with focus back on the header's ☰.
+2. **Fresh A and B with the Partner Center identity.** WACK and clean-install
+   the test-signed copy of A, then upgrade to B with a scratch notebook and a
+   changed setting. After the upgrade, check the network is off, start
+   SciREPL cold with Auto-download runtimes off, rerun the cached R cell (no
+   prompt) and export a new DOCX (no prompt; output and formula in the
+   file). Run 9 checked these only online, which does not rule out a network
+   fetch.
+3. **Upload candidate.** Run 10's untouched unsigned A. Run 9 is evidence for
+   the old build only.
 
 ### Pilot run 6 (November 29, 2026), the #157 scripts with the placeholder
 
@@ -870,12 +889,14 @@ Signed package SHA-256 (unsigned → signed): A `13E2F878…77A58FC4` →
 **Gap:** whether DOCX export and cached R work offline after the upgrade is
 unproven. On B they passed only online; no R prompt with Auto-download off is
 encouraging but does not rule out a network fetch. It is carried into the next
-Windows test, before public release (see **Before public release** above).
+Windows test, before public release (see **Run 10** above).
 Reviewed by dot: accepted for a Private audience submission once the listing
-and declarations are checked, without repeating the pilot. Run 9's A is the
+and declarations are checked, without repeating the pilot. Run 9's A was the
 upload candidate for version 1.5.0, identified
-by the SHA-256 above. B is a local upgrade test and is never uploaded. This
-is not yet a submission: the listing and declarations (item 4 above) remain.
+by the SHA-256 above; B is a local upgrade test and is never uploaded.
+**Superseded:** the keyboard fix changes the app, so run 10's A replaces it
+as the upload candidate, and the submission goes out Public, direct link only
+(see **The plan after run 9** above). Run 9 is evidence for the old build.
 
 ### Other checks before inviting testers
 

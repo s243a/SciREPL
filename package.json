@@ -25,6 +25,7 @@
     "test:tutorial-observer": "node --test tests/test_tutorial_translation_activity.mjs tests/test_tutorial_translation_inflight.mjs tests/test_tutorial_translation_observe.mjs tests/test_tutorial_translation_diagnostics.mjs tests/test_tutorial_translation_inspect.mjs",
     "test:tutorial-sections": "node tests/test_tutorial_locale_section_plan.mjs && node tests/test_tutorial_section_recovery_plan.mjs && node tests/test_tutorial_section_protocol.mjs && node tests/test_tutorial_review_batching.mjs && node tests/test_tutorial_section_correction_plan.mjs && node tests/test_tutorial_section_controller.mjs && node tests/test_tutorial_section_correction_controller.mjs && node tests/test_tutorial_section_manual_apply.mjs && node tests/test_tutorial_section_review_continuation_plan.mjs && node tests/test_tutorial_section_review_continuation_controller.mjs && node tests/test_tutorial_section_review_allowance.mjs",
     "test:composer-fit": "node tests/test_composer_fit.mjs",
+    "test:keyboard-focus": "node tests/test_keyboard_focus.mjs",
     "test:landscape-composer": "node tests/test_landscape_composer.mjs",
     "test:catalog": "node tests/test_catalog_filter.mjs && node tests/test_catalog_sources.mjs",
     "test:catalog:import": "node tests/test_catalog_import.mjs",
