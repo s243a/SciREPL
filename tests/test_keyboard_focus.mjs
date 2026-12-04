@@ -83,6 +83,27 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         check('composer: Ctrl+M again restores indenting',
             (await active()) === 'code-input' && (await value()) === 'x    y        ', JSON.stringify(await value()));
 
+        // Holding Ctrl+M auto-repeats keydown (repeat: true): one toggle only.
+        const draft = await value();
+        await page.keyboard.down('Control');
+        await page.keyboard.down('m');
+        // One auto-repeat: an even number of toggles would land back on
+        // indenting, which is the bug (an odd number would hide it).
+        await page.keyboard.down('m');   // auto-repeat
+        await page.keyboard.up('m');
+        await page.keyboard.up('Control');
+        const described = await composer.getAttribute('aria-description') || '';
+        await page.keyboard.press('Tab');
+        check('composer: a held (auto-repeating) Ctrl+M toggles once; Tab then leaves, text unchanged',
+            (await active()) !== 'code-input' && (await value()) === draft, `${await active()} ${JSON.stringify(await value())}`);
+        check('composer: the screen-reader description follows the mode (Tab moves focus)',
+            /moves focus/.test(described) && !/^Tab indents/.test(described), described);
+        await composer.focus();
+        await page.keyboard.press('Control+m');
+        check('composer: the description returns to "Tab indents" after Ctrl+M again',
+            /^Tab indents/.test(await composer.getAttribute('aria-description') || ''),
+            await composer.getAttribute('aria-description'));
+
         // --- Keyboard-only: composer → header ☰ → Settings → Escape ---
         await page.keyboard.press('Escape');
         let reached = false;
@@ -121,6 +142,78 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         check('Escape closes the menu and returns focus to the menu button',
             (await page.$eval('#menu-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'menu-btn',
             String(await active()));
+
+        // --- Dialogs: named, Tab stays inside, both close paths return focus ---
+        for (const id of ['menu-modal', 'settings-modal', 'help-modal']) {
+            const sem = await page.evaluate((mid) => {
+                const m = document.getElementById(mid);
+                const label = document.getElementById(m.getAttribute('aria-labelledby') || '');
+                return { role: m.getAttribute('role'), modal: m.getAttribute('aria-modal'), name: label ? label.textContent.trim() : '' };
+            }, id);
+            check(`${id}: a named modal dialog`, sem.role === 'dialog' && sem.modal === 'true' && !!sem.name, JSON.stringify(sem));
+        }
+        const inModal = (mid) => page.evaluate((m) => document.getElementById(m).contains(document.activeElement), mid);
+        const boundaries = async (mid) => {
+            const ends = await page.evaluate((m) => {
+                const vis = (el) => el.getClientRects().length > 0;
+                const items = [...document.getElementById(m).querySelectorAll(
+                    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(vis);
+                items[items.length - 1].setAttribute('data-kbd-last', '1');
+                items[0].setAttribute('data-kbd-first', '1');
+                return items.length;
+            }, mid);
+            await page.focus(`#${mid} [data-kbd-last]`);
+            await page.keyboard.press('Tab');
+            const wrapsToFirst = await page.evaluate(() => document.activeElement.hasAttribute('data-kbd-first'));
+            await page.keyboard.press('Shift+Tab');
+            const wrapsToLast = await page.evaluate(() => document.activeElement.hasAttribute('data-kbd-last'));
+            await page.evaluate(() => document.querySelectorAll('[data-kbd-first],[data-kbd-last]')
+                .forEach((el) => { el.removeAttribute('data-kbd-first'); el.removeAttribute('data-kbd-last'); }));
+            return { ends, wrapsToFirst, wrapsToLast };
+        };
+        const openFromHeader = async (btn, mid) => {
+            await page.focus(`#${btn}`);
+            await page.keyboard.press('Enter');
+            return page.waitForFunction((m) => document.getElementById(m).contains(document.activeElement), mid,
+                { timeout: 2000 }).then(() => true, () => false);
+        };
+
+        // Menu: both Tab boundaries; Close by keyboard returns to ☰.
+        await openFromHeader('menu-btn', 'menu-modal');
+        let b = await boundaries('menu-modal');
+        check('menu: Tab from the last control wraps to the first, Shift+Tab back to the last',
+            b.wrapsToFirst && b.wrapsToLast && (await inModal('menu-modal')), JSON.stringify(b));
+        await page.focus('#menu-modal .modal-close');
+        await page.keyboard.press('Enter');
+        check('menu: Enter on Close returns focus to ☰',
+            (await page.$eval('#menu-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'menu-btn', String(await active()));
+
+        // Menu → Settings: boundaries; Close by keyboard lands on ☰ (header).
+        await openFromHeader('menu-btn', 'menu-modal');
+        await page.focus('#btn-settings');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.getElementById('settings-modal').contains(document.activeElement), null, { timeout: 2000 }).catch(() => {});
+        b = await boundaries('settings-modal');
+        check('settings: Tab and Shift+Tab stay inside at both ends',
+            b.wrapsToFirst && b.wrapsToLast && (await inModal('settings-modal')), JSON.stringify(b));
+        await page.focus('#settings-modal .modal-close');
+        await page.keyboard.press('Enter');
+        check('Menu → Settings → Enter on Close returns focus to ☰',
+            (await page.$eval('#settings-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'menu-btn', String(await active()));
+
+        // Help: boundaries; Escape and Close each return to ?.
+        await openFromHeader('help-btn', 'help-modal');
+        b = await boundaries('help-modal');
+        check('help: Tab and Shift+Tab stay inside at both ends',
+            b.wrapsToFirst && b.wrapsToLast && (await inModal('help-modal')), JSON.stringify(b));
+        await page.keyboard.press('Escape');
+        check('help: Escape returns focus to the Help button',
+            (await page.$eval('#help-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'help-btn', String(await active()));
+        await openFromHeader('help-btn', 'help-modal');
+        await page.focus('#help-modal .modal-close');
+        await page.keyboard.press('Enter');
+        check('help: Enter on Close returns focus to the Help button',
+            (await page.$eval('#help-modal', (m) => m.classList.contains('hidden'))) && (await active()) === 'help-btn', String(await active()));
         check('the composer draft survived the trip', (await value()) === 'x    y        ', JSON.stringify(await value()));
 
         // --- Existing-cell editor ---

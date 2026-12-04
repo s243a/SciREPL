@@ -87,17 +87,26 @@
         const hint = () => escapeThenTab
             ? tr('keyboard.leaveHint', 'Tab indents. To leave: Esc, then Tab (or Ctrl+M).')
             : tr('keyboard.leaveHintCtrlM', 'Tab indents. To leave and keep your edit: Ctrl+M, then Tab.');
+        // The description follows the current mode.
+        const describe = () => textarea.setAttribute('aria-description', tabMovesFocus
+            ? tr('keyboard.tabMovesFocusOn', 'Tab now moves focus. Ctrl+M: Tab indents again.')
+            : hint());
         let hinted = false;
         textarea.addEventListener('focus', () => {
             hinted = false;
-            textarea.setAttribute('aria-description', hint());
+            describe();
         });
 
         textarea.addEventListener('keydown', (e) => {
             if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isKeyM(e)) {
+                if (e.isComposing) return;
                 e.preventDefault();
                 armed = false;
+                // Holding the keys auto-repeats keydown: toggle once per press,
+                // or a held Ctrl+M flips the mode back and Tab indents again.
+                if (e.repeat) return;
                 setTabMovesFocus(!tabMovesFocus);
+                describe();
                 return;
             }
             if (e.key === 'Escape') { armed = escapeThenTab; return; }
@@ -121,46 +130,110 @@
     const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
     const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+    /** Wired dialogs that are open, most recent last. */
+    const openStack = [];
+    const topModal = () => {
+        for (let i = openStack.length - 1; i >= 0; i--) {
+            if (!openStack[i].modal.classList.contains('hidden')) return openStack[i];
+        }
+        return null;
+    };
+    const focusables = (modal) => [...modal.querySelectorAll(FOCUSABLE)].filter(visible);
+    const otherModalOpen = (modal) => [...document.querySelectorAll('.modal')]
+        .some((m) => m !== modal && !m.classList.contains('hidden'));
+    let documentKeysWired = false;
+
+    function wireDocumentKeys() {
+        if (documentKeysWired) return;
+        documentKeysWired = true;
+        // On the document: an Escape or Tab pressed before focus has moved in
+        // (straight after Enter on the opener) still belongs to the dialog.
+        document.addEventListener('keydown', (e) => {
+            if (e.defaultPrevented || (e.key !== 'Escape' && e.key !== 'Tab')) return;
+            const top = topModal();
+            if (!top) return;
+            const { modal } = top;
+            const a = document.activeElement;
+            // Another dialog (one not wired here) on top owns its keys.
+            const owner = a && a.closest ? a.closest('.modal') : null;
+            if (owner && owner !== modal) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                modal.classList.add('hidden');
+                return; // the observer returns focus
+            }
+            // Tab and Shift+Tab stay inside the open dialog.
+            const items = focusables(modal);
+            if (!items.length) { e.preventDefault(); return; }
+            const first = items[0];
+            const last = items[items.length - 1];
+            const inside = modal.contains(a);
+            if (e.shiftKey && (!inside || a === first)) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && (!inside || a === last)) {
+                e.preventDefault();
+                first.focus();
+            }
+        });
+    }
+
+    let dialogIds = 0;
+
     /**
-     * Keyboard for a .modal dialog: when it is shown, focus moves to its
-     * first control; Escape hides it and focuses the opener (or `fallback`).
-     * Other ways of closing are left to the dialog's own code.
+     * Keyboard for a .modal dialog: named dialog semantics; when it is shown,
+     * focus moves to its first control and Tab / Shift+Tab stay inside; when
+     * it closes (Escape, its Close button, or its own code) focus returns to
+     * the control that opened it, or `fallback`, unless another dialog is
+     * open or focus has already gone elsewhere.
      */
     function wireModal(modal, fallback) {
         if (!modal || modal.__sciModalKeys) return;
         modal.__sciModalKeys = true;
-        let opener = null;
+        wireDocumentKeys();
+
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        const heading = modal.querySelector('h2, h1, h3');
+        if (heading) {
+            if (!heading.id) heading.id = `sci-dialog-title-${++dialogIds}`;
+            modal.setAttribute('aria-labelledby', heading.id);
+        }
+
+        const entry = { modal, opener: null };
         let wasHidden = modal.classList.contains('hidden');
 
         new MutationObserver(() => {
             const hidden = modal.classList.contains('hidden');
             if (hidden === wasHidden) return;
             wasHidden = hidden;
-            if (hidden) return;
             const active = document.activeElement;
-            opener = (active && active !== document.body && !modal.contains(active)) ? active : null;
-            // After this frame: a focus() in the same task as the opening
-            // click did not stick when tested in Chromium.
-            requestAnimationFrame(() => {
-                if (modal.classList.contains('hidden') || modal.contains(document.activeElement)) return;
-                const first = [...modal.querySelectorAll(FOCUSABLE)].find(visible);
-                if (first) first.focus();
-            });
-        }).observe(modal, { attributes: true, attributeFilter: ['class'] });
-
-        // On the document, so an Escape pressed before focus has moved in
-        // (straight after Enter on the opener) still closes it.
-        document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape' || e.defaultPrevented || modal.classList.contains('hidden')) return;
-            const a = document.activeElement;
-            if (!(modal.contains(a) || a === opener || !a || a === document.body)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            modal.classList.add('hidden');
+            if (!hidden) {
+                entry.opener = (active && active !== document.body && !modal.contains(active)) ? active : null;
+                const at = openStack.indexOf(entry);
+                if (at >= 0) openStack.splice(at, 1);
+                openStack.push(entry);
+                // After this frame: a focus() in the same task as the opening
+                // click did not stick when tested in Chromium.
+                requestAnimationFrame(() => {
+                    if (modal.classList.contains('hidden') || modal.contains(document.activeElement)) return;
+                    const first = focusables(modal)[0];
+                    if (first) first.focus();
+                });
+                return;
+            }
+            const at = openStack.indexOf(entry);
+            if (at >= 0) openStack.splice(at, 1);
+            const opener = entry.opener;
+            entry.opener = null;
+            // Another dialog took over (Menu → Settings): it moves focus itself.
+            if (otherModalOpen(modal)) return;
+            const lost = !active || active === document.body || modal.contains(active);
+            if (!lost) return;
             const target = visible(opener) ? opener : fallback;
-            opener = null;
             if (target) target.focus();
-        });
+        }).observe(modal, { attributes: true, attributeFilter: ['class'] });
     }
 
     window.SciTabIndent = { attach, isTabMovingFocus: () => tabMovesFocus };
