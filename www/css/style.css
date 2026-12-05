@@ -1040,6 +1040,54 @@ pre[data-example-lang] [data-i18n] {
 }
 .keyboard-focus-status.visible { opacity: 1; }
 
+/* Shift+F10 actions menu for a cell, a notebook or the composer. */
+.sci-actions-menu {
+    position: fixed;
+    z-index: 10001;
+    min-width: 180px;
+    max-width: calc(100vw - 16px);
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 4px;
+    border-radius: 8px;
+    background: var(--bg-secondary, #333);
+    color: var(--text-primary, #fff);
+    border: 1px solid var(--border, #666);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+}
+.sci-actions-menu button {
+    all: unset;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.95em;
+    text-align: start;
+}
+.sci-actions-menu button.sci-actions-separator { border-top: 1px solid var(--border, #666); margin-top: 4px; }
+.sci-actions-menu button[aria-checked="true"]::before { content: '✓ '; }
+.sci-actions-menu button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.sci-actions-menu button:hover { background: var(--accent-glow, rgba(88, 166, 255, 0.15)); }
+.sci-actions-menu button:focus { background: var(--accent-glow, rgba(88, 166, 255, 0.15)); outline: 2px solid var(--accent, #58a6ff); outline-offset: -2px; }
+
+/* "Actions: Shift+F10" next to the item with keyboard focus. */
+.sci-actions-hint {
+    position: fixed;
+    z-index: 9999;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    background: var(--bg-secondary, #333);
+    color: var(--text-secondary, #ccc);
+    border: 1px solid var(--border, #666);
+    pointer-events: none;
+    opacity: 0;
+    white-space: nowrap;
+}
+.sci-actions-hint.visible { opacity: 1; }
+
 /* Screen-reader-only text (live regions, hidden copy buffer). */
 .visually-hidden {
     position: absolute !important;
@@ -1568,8 +1616,20 @@ pre[data-example-lang] [data-i18n] {
 .card-input:hover .cell-edit-btn,
 .card-input:hover .cell-delete-btn,
 .card-input:hover .cell-drag-handle,
-.card-input:hover .cell-move-btn {
+.card-input:hover .cell-move-btn,
+.card-input:focus-within .cell-edit-btn,
+.card-input:focus-within .cell-delete-btn,
+.card-input:focus-within .cell-drag-handle,
+.card-input:focus-within .cell-move-btn {
     opacity: 1;
+}
+
+/* Keyboard focus on a cell, a notebook in the list, or a notebook tab. */
+.card-input:focus-visible,
+.sidebar-notebook-item:focus-visible,
+.notebook-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 /* Delete button */

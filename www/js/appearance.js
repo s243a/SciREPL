@@ -1202,6 +1202,9 @@
             button.classList.toggle('header-shortcut-hidden', !show);
             button.setAttribute('aria-hidden', show ? 'false' : 'true');
             button.tabIndex = show ? 0 : -1;
+            // The header buttons are one Tab stop with arrows between them
+            // (keyboard_focus.js): let that group set the Tab stop again.
+            if (button.parentElement && button.parentElement.__sciRoving) button.parentElement.__sciRoving.sync();
             // Formula's header button is also the palette's toggle/close
             // control. If it is hidden while the palette is open, close the
             // palette first so no floating UI is left without its control.

@@ -636,6 +636,12 @@ class NotebookManager {
      * Render the appropriate notebook selector UI.
      */
     renderSelector() {
+        this._renderSelector();
+        // Keyboard groups re-sync: another notebook's cells may now be shown.
+        document.dispatchEvent(new CustomEvent('scirepl:notebooks-rendered'));
+    }
+
+    _renderSelector() {
         const container = document.getElementById('notebook-selector-container');
         const sidebar = document.getElementById('notebook-sidebar');
 
@@ -765,6 +771,8 @@ class NotebookManager {
         for (const nb of this._notebooks) {
             const item = document.createElement('div');
             item.className = 'sidebar-notebook-item' + (nb.isActive ? ' active' : '');
+            item.dataset.notebookId = nb.id;
+            if (nb.isActive) item.setAttribute('aria-current', 'true');
 
             const nameSpan = document.createElement('span');
             nameSpan.className = 'sidebar-nb-name';
@@ -824,6 +832,49 @@ class NotebookManager {
             this.switchTo(nb.id);
         });
         list.appendChild(addBtn);
+        this._wireNotebookKeys(list, '.sidebar-notebook-item, .sidebar-add-btn', 'vertical');
+    }
+
+    /**
+     * Arrow keys between notebooks (and + New notebook, the last item); Enter
+     * switches, F2 renames, Shift+F10 opens Open / Rename / Close
+     * (keyboard_focus.js). The close buttons are not Tab stops.
+     */
+    _wireNotebookKeys(container, itemSel, axis) {
+        if (!window.SciRoving) return;
+        const tr = (key, fallback) => {
+            const v = (window.t || ((k) => k))(key);
+            return (!v || v === key) ? fallback : v;
+        };
+        window.SciRoving.group(container, {
+            items: itemSel,
+            current: '.active',
+            inner: 'button',
+            innerTabbable: false,
+            axis,
+            activate: (item) => item.click(),
+            actionsLabel: () => tr('keyboard.notebookActions', 'Notebook actions'),
+            hasActions: (item) => !!item.dataset.notebookId, // not + New notebook
+            actions: (item) => {
+                if (!item.dataset.notebookId) return null; // + New notebook
+                const close = item.querySelector('.sidebar-nb-close, .tab-close');
+                return [
+                    { label: tr('keyboard.openNotebook', 'Open notebook'), disabled: item.classList.contains('active'),
+                      run: () => item.click() },
+                    { label: tr('notebookManager.actions.renameTitle', 'Rename notebook'),
+                      run: () => item.querySelector('.sidebar-nb-name, .tab-name')
+                          ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) },
+                    { label: tr('notebookManager.actions.closeTitle', 'Close notebook'), disabled: !close, separatorBefore: true,
+                      run: () => close?.click() },
+                ];
+            },
+            keys: (item, e) => {
+                if (e.key !== 'F2') return false;
+                item.querySelector('.sidebar-nb-name, .tab-name')
+                    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+                return true;
+            },
+        });
     }
 
     _renderTabs(container) {
@@ -833,6 +884,8 @@ class NotebookManager {
         for (const nb of this._notebooks) {
             const tab = document.createElement('div');
             tab.className = 'notebook-tab' + (nb.isActive ? ' active' : '');
+            tab.dataset.notebookId = nb.id;
+            if (nb.isActive) tab.setAttribute('aria-current', 'true');
 
             const tabName = document.createElement('span');
             tabName.className = 'tab-name';
@@ -893,9 +946,13 @@ class NotebookManager {
             });
             this.switchTo(nb.id);
         });
+        // Keyboard: the + tab is a button, the last item of the tab group.
+        addTab.setAttribute('role', 'button');
+        addTab.setAttribute('aria-label', addTab.title || '+');
         tabBar.appendChild(addTab);
 
         container.appendChild(tabBar);
+        this._wireNotebookKeys(container, '.notebook-tab', 'horizontal');
     }
 }
 

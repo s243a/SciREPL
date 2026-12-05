@@ -708,8 +708,16 @@
         if (cellType === 'markdown') pre.className = 'md-source';
         const language = cell ? cell.language : (inputCard.dataset.language || 'python');
         setPreHighlighted(pre, code, language, cellType === 'markdown');
+        const hadFocus = !!textarea && textarea === document.activeElement;
         if (textarea) textarea.replaceWith(pre);
         updateSourceOnlyIndicator(inputCard, code, cellType, language);
+        // Keyboard: leaving the editor (Escape, Ctrl+Enter, a button) puts
+        // focus back on the cell, not on the page.
+        const active = document.activeElement;
+        if (hadFocus || !active || active === document.body) {
+            if (inputCard.tabIndex < 0) inputCard.tabIndex = 0;
+            inputCard.focus();
+        }
 
         // Update label
         const label = inputCard.querySelector('.prompt-icon');
@@ -726,10 +734,17 @@
         const idx = window._cells.findIndex(c => c.id === cellId);
         if (idx === -1) return;
         const cell = window._cells[idx];
+        // Keyboard: focus moves to the next cell (or the previous one).
+        const hadFocus = cell.inputCard && cell.inputCard.contains(document.activeElement);
+        const neighbour = (window._cells[idx + 1] || window._cells[idx - 1] || {}).inputCard;
         if (cell.inputCard) cell.inputCard.remove();
         if (cell.outputCard) cell.outputCard.remove();
         window._cells.splice(idx, 1);
         saveCellsToSession();
+        if (hadFocus) {
+            if (neighbour && neighbour.isConnected) { neighbour.tabIndex = 0; neighbour.focus(); }
+            else document.getElementById('code-input')?.focus();
+        }
     }
 
     // ---- Move cell up/down ----
@@ -2102,6 +2117,160 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         window.SciModalKeys.wire(helpModal, helpBtn);
         window.SciModalKeys.wire(document.getElementById('menu-modal'), menuBtn);
         window.SciModalKeys.wire(document.getElementById('settings-modal'), menuBtn);
+    }
+
+    // Keyboard sections: Tab moves between notebooks, cells, the math
+    // palette, the composer and the header buttons; arrows move within each;
+    // Shift+F10 (or the Menu key) opens the focused item's actions.
+    if (window.SciRoving) {
+        const tUi = (key, fallback) => {
+            const v = typeof window.t === 'function' ? window.t(key) : key;
+            return (!v || v === key) ? fallback : v;
+        };
+        window.SciRoving.list(document.querySelector('#menu-modal .menu-grid'));
+
+        // Every notebook has its own cell container inside #repl-wrapper;
+        // only the shown one's cells count (hidden ones are filtered out).
+        const replWrapper = document.getElementById('repl-wrapper');
+        const cellGroup = window.SciRoving.group(replWrapper, {
+            items: '.card-input',
+            inner: '.card-label button',
+            innerTabbable: false, // ▲ ▼ ✎ ✕ are in the cell's actions menu
+            axis: 'vertical',
+            // Enter on a cell edits it (or returns to its open editor).
+            activate: (card) => {
+                const editor = card.querySelector('.cell-editor');
+                if (editor) editor.focus();
+                else card.querySelector('.cell-edit-btn')?.click();
+            },
+            actionsLabel: () => tUi('keyboard.cellActions', 'Cell actions'),
+            actions: (card) => {
+                const cells = window._cells || [];
+                const idx = cells.findIndex((c) => c.inputCard === card);
+                const editing = !!card.querySelector('.cell-editor');
+                return [
+                    { label: tUi('app.cell.actions.editTitle', 'Edit & re-run'), disabled: editing,
+                      run: () => card.querySelector('.cell-edit-btn')?.click() },
+                    { label: tUi('renameCell.cellName', 'Cell Name'),
+                      run: () => card.querySelector('.prompt-icon')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) },
+                    { label: tUi('app.cell.actions.moveUpTitle', 'Move up'), disabled: idx <= 0,
+                      run: () => card.querySelector('.cell-move-up')?.click() },
+                    { label: tUi('app.cell.actions.moveDownTitle', 'Move down'), disabled: idx < 0 || idx >= cells.length - 1,
+                      run: () => card.querySelector('.cell-move-down')?.click() },
+                    { label: tUi('app.cell.actions.deleteTitle', 'Delete cell'), separatorBefore: true,
+                      run: () => card.querySelector('.cell-delete-btn')?.click() },
+                ];
+            },
+        });
+        // Showing another notebook changes only a style: re-sync then.
+        if (cellGroup) document.addEventListener('scirepl:notebooks-rendered', () => cellGroup.sync());
+
+        const headerTools = document.querySelector('#app-header .header-right');
+        if (headerTools) {
+            headerTools.setAttribute('role', 'toolbar');
+            if (window.setI18nAttr) window.setI18nAttr(headerTools, 'aria-label', 'keyboard.headerToolbar');
+            else headerTools.setAttribute('aria-label', 'App tools');
+        }
+        const headerGroup = window.SciRoving.group(headerTools, { items: 'button', inner: null, axis: 'horizontal' });
+        const mathPalette = document.getElementById('math-palette');
+        const paletteGroup = window.SciRoving.group(mathPalette, { items: 'button', inner: null, axis: 'horizontal' });
+
+        // The composer's other controls (Run, cell type, language) are in its
+        // actions menu: the composer is one Tab stop, the text box.
+        const runBtnEl = document.getElementById('run-btn');
+        const typeToggleEl = document.getElementById('cell-type-toggle');
+        const langSel = document.getElementById('lang-selector');
+        const codeInput = input;
+        if (codeInput) {
+            codeInput.dataset.sciActions = '1';
+            codeInput.setAttribute('aria-keyshortcuts', 'Shift+F10');
+            codeInput.addEventListener('keydown', (e) => {
+                if (!window.SciActions || !window.SciActions.isKey(e) || e.isComposing) return;
+                e.preventDefault();
+                const actions = [
+                    { label: tUi('inputControls.run', '▶ Run'), disabled: !runBtnEl || runBtnEl.disabled,
+                      run: () => runBtnEl.click() },
+                    { label: `${tUi('inputControls.toggleCellTypeTitle', 'Toggle cell type')} (${(typeToggleEl?.textContent || '').trim()})`,
+                      run: () => typeToggleEl?.click() },
+                ];
+                if (langSel) {
+                    let first = true;
+                    for (const opt of langSel.options) {
+                        if (opt.disabled || opt.hidden) continue;
+                        actions.push({
+                            label: opt.textContent.trim(),
+                            checked: langSel.value === opt.value,
+                            separatorBefore: first,
+                            run: () => {
+                                langSel.value = opt.value;
+                                langSel.dispatchEvent(new Event('change', { bubbles: true }));
+                            },
+                        });
+                        first = false;
+                    }
+                }
+                window.SciActions.open(codeInput, actions, tUi('keyboard.composerActions', 'New-cell actions'));
+            });
+        }
+
+        if (window.SciSections) {
+            const shown = (el) => !!el && window.SciRoving.visible(el);
+            window.SciSections.add({
+                name: 'notebooks',
+                regions: () => [document.getElementById('notebook-sidebar'), document.getElementById('notebook-selector-container')],
+                entry: () => {
+                    const sidebar = document.getElementById('notebook-sidebar');
+                    const list = document.getElementById('sidebar-notebook-list');
+                    if (shown(sidebar) && list && list.__sciRoving) {
+                        const item = list.__sciRoving.entry();
+                        if (item) return item;
+                    }
+                    const select = document.getElementById('notebook-dropdown');
+                    if (shown(select)) return select;
+                    const tabs = document.getElementById('notebook-selector-container');
+                    return tabs && tabs.__sciRoving ? tabs.__sciRoving.entry() : null;
+                },
+            });
+            window.SciSections.add({
+                name: 'cells',
+                regions: () => [replWrapper],
+                entry: () => (cellGroup ? cellGroup.entry() : null),
+                // Within one cell, Tab moves normally: through an open editor's
+                // controls (Run, Cancel…) and the links or buttons in the
+                // cell's output, then on to the next section.
+                local: (el) => {
+                    const box = el.closest && el.closest('.card-input, .card-output');
+                    if (!box) return null;
+                    const { cellId } = box.dataset;
+                    const parent = box.parentElement;
+                    return (x) => {
+                        const b = x.closest && x.closest('.card-input, .card-output');
+                        return !!b && b.parentElement === parent && b.dataset.cellId === cellId;
+                    };
+                },
+            });
+            window.SciSections.add({
+                name: 'math-palette',
+                regions: () => [mathPalette],
+                entry: () => (paletteGroup && shown(mathPalette) ? paletteGroup.entry() : null),
+            });
+            window.SciSections.add({
+                name: 'composer',
+                regions: () => [document.getElementById('input-bar'), document.getElementById('composer-restore-btn')],
+                entry: () => {
+                    if (shown(codeInput)) return codeInput;
+                    const toggle = document.getElementById('composer-toggle');
+                    if (shown(toggle)) return toggle;
+                    const restore = document.getElementById('composer-restore-btn');
+                    return shown(restore) ? restore : null;
+                },
+            });
+            window.SciSections.add({
+                name: 'header',
+                regions: () => [headerTools],
+                entry: () => (headerGroup ? headerGroup.entry() : null),
+            });
+        }
     }
 
     // ---- Search within notebook (Ctrl+F) ----

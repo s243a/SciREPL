@@ -159,6 +159,9 @@ jobs:
       - name: Keyboard can leave the code editors and reach the header
         run: npm run test:keyboard-focus
 
+      - name: Arrow keys between cells, notebooks and menu items
+        run: npm run test:keyboard-arrows
+
       - name: Short-landscape composer collapse
         run: npm run test:landscape-composer
 
