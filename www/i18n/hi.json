@@ -631,6 +631,8 @@
     "app.errors.kernelManagerUnavailable": "कर्नेल प्रबंधक उपलब्ध नहीं है।",
     "app.errors.pythonKernelNotReady": "Python कर्नेल तैयार नहीं है।",
     "app.errors.failedToLoadLanguage": "{language} लोड करने में विफल: {message}",
+    "app.notices.runBusy": "मौजूदा रन पूरा होने तक प्रतीक्षा करें। आपका कोड अभी भी बॉक्स में है।",
+    "app.notices.runCancelledNotebookChanged": "नहीं चलाया गया: भाषा लोड होते समय नोटबुक बदल गई। आपका कोड अभी भी बॉक्स में है।",
     "app.output.truncated": "\n… (आउटपुट छोटा किया गया, कुल {length} वर्ण)",
     "app.output.errorFallback": "त्रुटि",
     "app.search.zeroResults": "0 परिणाम",

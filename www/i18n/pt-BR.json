@@ -638,6 +638,8 @@
     "app.errors.kernelManagerUnavailable": "O gerenciador de kernel não está disponível.",
     "app.errors.pythonKernelNotReady": "O kernel Python não está pronto.",
     "app.errors.failedToLoadLanguage": "Falha ao carregar {language}: {message}",
+    "app.notices.runBusy": "Aguarde a execução atual terminar. Seu código continua na caixa.",
+    "app.notices.runCancelledNotebookChanged": "Não executado: o caderno mudou enquanto a linguagem carregava. Seu código continua na caixa.",
     "app.output.truncated": "\n… (saída truncada; {length} caracteres no total)",
     "app.output.errorFallback": "Erro",
     "app.search.zeroResults": "0 resultados",

@@ -27,6 +27,7 @@
     "test:composer-fit": "node tests/test_composer_fit.mjs",
     "test:keyboard-focus": "node tests/test_keyboard_focus.mjs",
     "test:keyboard-arrows": "node tests/test_keyboard_arrows.mjs",
+    "test:composer-races": "node tests/test_composer_run_races.mjs",
     "test:landscape-composer": "node tests/test_landscape_composer.mjs",
     "test:catalog": "node tests/test_catalog_filter.mjs && node tests/test_catalog_sources.mjs",
     "test:catalog:import": "node tests/test_catalog_import.mjs",

@@ -1918,19 +1918,37 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
 
     // ---- Run from input bar (new cell) ----
 
+    // A short visible and spoken notice (keyboard_focus.js), else the badge.
+    function notify(key, vars) {
+        const text = window.t(key, vars);
+        if (window.SciAnnounce) window.SciAnnounce(text);
+        else setStatus(key, vars);
+    }
+
     async function runCode() {
         if (!input.value.trim()) return;
+        // One run at a time, like the disabled Run button: overlapping runs
+        // share the output card. The draft stays in the box.
+        if (runsInFlight > 0) {
+            notify('app.notices.runBusy');
+            return;
+        }
         beginRun();
         try {
-            await runCodeInner();
+            await runCodeInner(input.value);
         } finally {
             endRun();
         }
     }
 
-    async function runCodeInner() {
-        const code = input.value.trim();
+    async function runCodeInner(submitted) {
+        const code = submitted.trim();
         if (!code) return;
+        // The run belongs to the notebook it was submitted in.
+        const nm = window.notebookManager;
+        const ownerId = nm && nm.getActiveNotebook() ? nm.getActiveNotebook().id : null;
+        const notebookChanged = () => !!ownerId
+            && (!nm.getActiveNotebook() || nm.getActiveNotebook().id !== ownerId);
 
         const language = getCurrentLanguage();
         const km = window.kernelManager;
@@ -1952,6 +1970,12 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                         language: langLabel(language) || language,
                         message: err.message
                     }));
+                    return;
+                }
+                // Switched notebook while the runtime loaded: don't put the
+                // cell in the other notebook. The code stays in the box.
+                if (notebookChanged()) {
+                    notify('app.notices.runCancelledNotebookChanged');
                     return;
                 }
             }
@@ -1976,6 +2000,16 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             outputCard: outputCard
         };
         window._cells.push(cell);
+
+        // The cell holds the code now: empty the box for the next draft. If
+        // it was edited while the language loaded, keep the edit.
+        if (input.value === submitted) {
+            input.value = '';
+            if (window.sessionManager) {
+                window.sessionManager.session.historyIndex = -1;
+            }
+            input.style.height = 'auto';
+        }
 
         // Set NotebookVFS context to this cell
         if (window.notebookVFS) {
@@ -2038,12 +2072,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             saveCellsToSession();
         }
 
-        input.value = '';
-        if (window.sessionManager) {
-            window.sessionManager.session.historyIndex = -1;
-        }
-        input.style.height = 'auto';
-        getRepl().scrollTop = getRepl().scrollHeight;
+        if (!notebookChanged()) getRepl().scrollTop = getRepl().scrollHeight;
         input.focus();
     }
 

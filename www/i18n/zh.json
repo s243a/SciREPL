@@ -631,6 +631,8 @@
     "app.errors.kernelManagerUnavailable": "内核管理器不可用。",
     "app.errors.pythonKernelNotReady": "Python 内核尚未就绪。",
     "app.errors.failedToLoadLanguage": "无法加载 {language}：{message}",
+    "app.notices.runBusy": "请等待当前运行结束。你的代码仍在输入框中。",
+    "app.notices.runCancelledNotebookChanged": "未运行：语言加载期间切换了笔记本。你的代码仍在输入框中。",
     "app.output.truncated": "\n…（输出已截断，共 {length} 个字符）",
     "app.output.errorFallback": "错误",
     "app.search.zeroResults": "0 个结果",
