@@ -21,6 +21,11 @@
  *
  * SciModalKeys gives a dialog Escape-to-close, moves focus into it when it
  * opens, and returns focus to the control that opened it when Escape closes it.
+ *
+ * SciSections makes the page a few Tab stops (notebooks → cells → math
+ * palette → composer → header buttons, wrapping; Shift+Tab back); SciRoving
+ * moves within one with the arrow keys; SciActions opens the focused item's
+ * actions (Shift+F10 or the Menu key) for the controls that are not Tab stops.
  */
 (function () {
     'use strict';
@@ -132,7 +137,8 @@
     }
 
     const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
-    const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), '
+        + 'summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
 
     /** Wired dialogs that are open, most recent last. */
     const openStack = [];
@@ -249,17 +255,25 @@
      *   current    optional selector for the item that should hold the Tab
      *              stop (the active notebook); otherwise the last one focused
      *   inner      selector for controls inside an item; they are tabbable
-     *              only in the current item
+     *              only in the current item (never, with innerTabbable: false:
+     *              then the item's actions menu reaches them)
      *   axis       'vertical' (Up/Down) or 'horizontal' (Left/Right, flipped
      *              in right-to-left)
      *   activate   Enter/Space on an item (keys inside an item's controls or
      *              its editor are never taken)
      *   keys       optional (item, event) => true when it handled the key
+     *   actions    optional item => [{ label, run, disabled?, checked? }]:
+     *              Shift+F10 or the Menu key opens them as a menu; hasActions
+     *              (item => bool) marks which items have one; actionsLabel
+     *              (string or () => string) names the menu
      */
     function rovingGroup(container, options) {
         if (!container) return null;
         if (container.__sciRoving) return container.__sciRoving;
-        const { items: itemSel, current: currentSel, inner: innerSel = 'button', axis = 'vertical', activate, keys } = options;
+        const {
+            items: itemSel, current: currentSel, inner: innerSel = 'button', innerTabbable = true,
+            axis = 'vertical', activate, keys, actions, actionsLabel, hasActions = () => true,
+        } = options;
         let lastItem = null;
         let restoreFocus = false;
         let activated = null; // the item Enter was pressed on
@@ -270,7 +284,8 @@
             if (lastItem && all.includes(lastItem)) return lastItem;
             // A group can span several containers (one per notebook): keep
             // each one's own current item when it is shown again.
-            const kept = all.find((el) => el.tabIndex === 0);
+            // (Set here: a button is tabIndex 0 without the attribute.)
+            const kept = all.find((el) => el.getAttribute('tabindex') === '0');
             if (kept) return kept;
             if (currentSel) {
                 const c = all.find((el) => el.matches(currentSel));
@@ -281,8 +296,14 @@
         const setCurrent = (item, all = list()) => {
             for (const el of all) {
                 el.tabIndex = el === item ? 0 : -1;
+                // Only items that have a menu say so (not + New notebook).
+                if (actions && hasActions(el)) {
+                    el.dataset.sciActions = '1';
+                    el.setAttribute('aria-keyshortcuts', 'Shift+F10');
+                }
+                if (!innerSel) continue;
                 for (const control of el.querySelectorAll(innerSel)) {
-                    if (el === item) {
+                    if (el === item && innerTabbable) {
                         if (control.dataset.sciRovingInner) {
                             control.removeAttribute('tabindex');
                             delete control.dataset.sciRovingInner;
@@ -345,6 +366,21 @@
                 to.scrollIntoView({ block: 'nearest', inline: 'nearest' });
                 return;
             }
+            if (actions && isActionsKey(e)) {
+                const acts = actions(item);
+                if (acts && acts.length) {
+                    e.preventDefault();
+                    openActionsMenu(item, acts, typeof actionsLabel === 'function' ? actionsLabel() : actionsLabel);
+                }
+                return;
+            }
+            if ((e.key === 'Enter' || e.key === ' ') && item.tagName === 'BUTTON') {
+                // A real button clicks itself; only follow it if it re-renders.
+                restoreFocus = Date.now() + 5000;
+                activated = item;
+                schedule();
+                return;
+            }
             if ((e.key === 'Enter' || e.key === ' ') && activate && !e.shiftKey) {
                 e.preventDefault();
                 // The item may be re-rendered: put focus back on the new one.
@@ -357,7 +393,18 @@
             if (keys && keys(item, e)) e.preventDefault();
         });
 
-        const handle = { sync: schedule, focusCurrent: () => { restoreFocus = Date.now() + 5000; activated = null; schedule(); } };
+        const handle = {
+            sync: schedule,
+            focusCurrent: () => { restoreFocus = Date.now() + 5000; activated = null; schedule(); },
+            /** The item that holds the group's Tab stop (null when none is shown). */
+            entry: () => {
+                const all = list();
+                if (!all.length) return null;
+                const item = currentItem(all);
+                setCurrent(item, all);
+                return item;
+            },
+        };
         container.__sciRoving = handle;
         return handle;
     }
@@ -382,7 +429,227 @@
         });
     }
 
+    // ---- Actions menu (Shift+F10 or the Menu key) ----------------------
+
+    /** Shift+F10, or the Menu key: the Windows keys for a context menu. */
+    function isActionsKey(e) {
+        if (e.ctrlKey || e.altKey || e.metaKey) return false;
+        return e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey);
+    }
+
+    let menuEl = null;
+    let suppressContextMenu = 0;
+    // The same keys also fire the browser's own context menu: not this time.
+    document.addEventListener('contextmenu', (e) => {
+        if (Date.now() < suppressContextMenu) { e.preventDefault(); suppressContextMenu = 0; }
+    }, true);
+
+    function closeActionsMenu(returnFocus) {
+        if (!menuEl) return;
+        const { anchor } = menuEl.__sci;
+        const el = menuEl;
+        menuEl = null;
+        el.remove();
+        if (returnFocus && anchor && anchor.isConnected) anchor.focus();
+    }
+
+    /**
+     * A small menu of actions for `anchor` (a cell, a notebook, the composer):
+     * Up/Down/Home/End move, Enter or Space runs one, Escape or Tab closes;
+     * focus returns to the anchor before the action runs.
+     */
+    function openActionsMenu(anchor, actions, label) {
+        closeActionsMenu(false);
+        suppressContextMenu = Date.now() + 1000;
+        const m = document.createElement('div');
+        m.className = 'sci-actions-menu';
+        m.setAttribute('role', 'menu');
+        m.setAttribute('aria-label', label || tr('keyboard.actionsMenu', 'Actions'));
+        m.dir = document.documentElement.dir || 'ltr';
+        const buttons = [];
+        for (const a of actions) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.tabIndex = -1;
+            b.textContent = a.label;
+            if (a.checked !== undefined) {
+                b.setAttribute('role', 'menuitemradio');
+                b.setAttribute('aria-checked', a.checked ? 'true' : 'false');
+            } else {
+                b.setAttribute('role', 'menuitem');
+            }
+            if (a.disabled) b.setAttribute('aria-disabled', 'true');
+            if (a.separatorBefore) b.classList.add('sci-actions-separator');
+            b.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (a.disabled) return;
+                closeActionsMenu(true);
+                a.run();
+                // Moving or re-rendering the anchor can drop focus: put it back.
+                requestAnimationFrame(() => {
+                    const f = document.activeElement;
+                    if ((!f || f === document.body) && anchor.isConnected) anchor.focus();
+                });
+            });
+            m.appendChild(b);
+            buttons.push(b);
+        }
+        m.addEventListener('keydown', (e) => {
+            const i = buttons.indexOf(document.activeElement);
+            let to = null;
+            if (e.key === 'ArrowDown') to = buttons[(i + 1) % buttons.length];
+            else if (e.key === 'ArrowUp') to = buttons[(i - 1 + buttons.length) % buttons.length];
+            else if (e.key === 'Home') to = buttons[0];
+            else if (e.key === 'End') to = buttons[buttons.length - 1];
+            if (to) { e.preventDefault(); to.focus(); return; }
+            if (e.key === 'Escape' || e.key === 'Tab' || isActionsKey(e)) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeActionsMenu(true);
+            } else if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (i >= 0) buttons[i].click();
+            }
+        });
+        m.addEventListener('focusout', (e) => {
+            if (!m.contains(e.relatedTarget)) requestAnimationFrame(() => {
+                if (menuEl === m && !m.contains(document.activeElement)) closeActionsMenu(false);
+            });
+        });
+        document.body.appendChild(m);
+        m.__sci = { anchor };
+        menuEl = m;
+        // Next to the anchor; above it when there is no room below.
+        const r = anchor.getBoundingClientRect();
+        const h = m.offsetHeight, w = m.offsetWidth;
+        const rtl = getComputedStyle(anchor).direction === 'rtl';
+        let top = Math.min(r.bottom, r.top + 36);
+        if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h);
+        let left = rtl ? r.right - w : r.left + 8;
+        left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+        m.style.top = `${Math.round(top)}px`;
+        m.style.left = `${Math.round(left)}px`;
+        hideActionsHint();
+        (buttons.find((b) => !b.hasAttribute('aria-disabled')) || buttons[0])?.focus();
+    }
+
+    // A visible "Actions: Shift+F10" next to the item that has keyboard focus,
+    // so the shortcut is not only in Help.
+    let hintEl = null;
+    let hintAnchor = null;
+    let enteredBySection = false;
+    function placeHint() {
+        if (!hintEl || !hintAnchor) return;
+        const r = hintAnchor.getBoundingClientRect();
+        const h = hintEl.offsetHeight, w = hintEl.offsetWidth;
+        const rtl = getComputedStyle(hintAnchor).direction === 'rtl';
+        // Above a tall item (a cell, the composer); below a short one (a tab,
+        // a notebook in the list) so its own name stays readable.
+        let top = r.height < 48 ? r.bottom + 2 : r.top - h - 2;
+        if (top < 4) top = r.top + 2;
+        if (top + h > window.innerHeight - 4) top = r.top - h - 2;
+        top = Math.max(4, Math.min(top, window.innerHeight - h - 4));
+        let left = rtl ? r.left : r.right - w;
+        left = Math.max(4, Math.min(left, window.innerWidth - w - 4));
+        hintEl.style.top = `${Math.round(top)}px`;
+        hintEl.style.left = `${Math.round(left)}px`;
+    }
+    function showActionsHint(el) {
+        if (!hintEl) {
+            hintEl = document.createElement('div');
+            hintEl.id = 'sci-actions-hint';
+            hintEl.className = 'sci-actions-hint';
+            hintEl.setAttribute('aria-hidden', 'true'); // aria-keyshortcuts says it
+            document.body.appendChild(hintEl);
+        }
+        hintEl.textContent = tr('keyboard.actionsHint', 'Actions: Shift+F10');
+        hintAnchor = el;
+        hintEl.classList.add('visible');
+        placeHint();
+    }
+    function hideActionsHint() {
+        hintAnchor = null;
+        if (hintEl) hintEl.classList.remove('visible');
+    }
+    document.addEventListener('focusin', (e) => {
+        const el = e.target;
+        const keyboard = el && el.matches && el.matches(':focus-visible');
+        // A text field always matches :focus-visible: only when Tab brought focus there.
+        const show = el && el.dataset && el.dataset.sciActions && keyboard
+            && (el.tagName !== 'TEXTAREA' || enteredBySection);
+        if (show) showActionsHint(el); else hideActionsHint();
+    });
+    document.addEventListener('focusout', () => hideActionsHint());
+    document.addEventListener('scroll', placeHint, true);
+    window.addEventListener('resize', placeHint);
+
+    // ---- Sections: Tab moves between them, arrows within ---------------
+
+    /**
+     * Sections of the page in Tab order (notebooks, cells, composer, header):
+     * Tab and Shift+Tab move from anywhere in one section to the next one's
+     * entry (its current item), wrapping around; sections with nothing shown
+     * are skipped. Each section: { name, regions(): [Element], entry():
+     * Element|null, local?(activeEl): Element|(el => bool)|null }. `local`
+     * names a part of the section (a cell with its editor and its output)
+     * where Tab moves normally until it would leave that part. Dialogs, and Tab already taken (indenting), are
+     * left alone.
+     */
+    const sections = [];
+    let sectionsWired = false;
+
+    function sectionOf(el) {
+        let best = -1, bestRegion = null;
+        sections.forEach((s, i) => {
+            for (const r of s.regions()) {
+                if (r && r.contains(el) && (!bestRegion || bestRegion.contains(r))) { best = i; bestRegion = r; }
+            }
+        });
+        return best;
+    }
+
+    function onSectionTab(e) {
+        if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+        if (menuEl || document.querySelector('.modal:not(.hidden)')) return;
+        const a = document.activeElement;
+        if (!a || a === document.body) return;
+        const i = sectionOf(a);
+        if (i < 0) return;
+        const scope = sections[i].local ? sections[i].local(a) : null;
+        if (scope) {
+            const order = [...document.querySelectorAll(FOCUSABLE)].filter((el) => visible(el) && el.tabIndex >= 0);
+            const k = order.indexOf(a);
+            const next = k >= 0 ? order[k + (e.shiftKey ? -1 : 1)] : null;
+            const inScope = typeof scope === 'function' ? scope : (el) => scope.contains(el);
+            if (next && inScope(next)) return; // the browser moves within the part
+        }
+        const n = sections.length;
+        for (let step = 1; step < n; step++) {
+            const s = sections[((i + (e.shiftKey ? -step : step)) % n + n) % n];
+            const target = s.entry();
+            if (target && visible(target)) {
+                e.preventDefault();
+                enteredBySection = true;
+                target.focus();
+                enteredBySection = false;
+                if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                return;
+            }
+        }
+    }
+
+    function addSection(def) {
+        sections.push(def);
+        if (!sectionsWired) {
+            sectionsWired = true;
+            document.addEventListener('keydown', onSectionTab);
+        }
+    }
+
     window.SciTabIndent = { attach, isTabMovingFocus: () => tabMovesFocus };
     window.SciModalKeys = { wire: wireModal };
-    window.SciRoving = { group: rovingGroup, list: arrowList };
+    window.SciRoving = { group: rovingGroup, list: arrowList, visible: (el) => visible(el) };
+    window.SciSections = { add: addSection };
+    window.SciActions = { open: openActionsMenu, close: closeActionsMenu, isKey: isActionsKey };
 })();

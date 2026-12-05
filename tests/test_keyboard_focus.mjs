@@ -105,10 +105,12 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
             await composer.getAttribute('aria-description'));
 
         // --- Keyboard-only: composer → header ☰ → Settings → Escape ---
+        // Esc, Tab: the next section is the header buttons; arrows reach ☰.
         await page.keyboard.press('Escape');
-        let reached = false;
-        for (let i = 0; i < 60 && !reached; i++) {
-            await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        let reached = (await active()) === 'menu-btn';
+        for (let i = 0; i < 8 && !reached; i++) {
+            await page.keyboard.press('ArrowRight');
             reached = (await active()) === 'menu-btn';
         }
         check('keyboard alone reaches the header menu button from the composer', reached, String(await active()));
