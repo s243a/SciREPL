@@ -47,6 +47,7 @@ class NotebookVFS {
 
         /** @type {number|null} Context cell index (0-based) for relative addressing */
         this._contextIndex = null;
+        this._run = null; // { cell, notebookId } while a cell runs
     }
 
     // ── Settings ────────────────────────────────────────────────
@@ -86,6 +87,72 @@ class NotebookVFS {
      */
     setContext(index) {
         this._contextIndex = index;
+        const cell = this._getCells()[index];
+        this._run = cell ? { cell, notebookId: this._notebookOf(cell) } : null;
+    }
+
+    // ── Run pinning ─────────────────────────────────────────────
+    //
+    // A run's /nb/ paths mean the notebook and cell that started it. The
+    // user can switch notebooks while a cell is still running; window._cells
+    // then holds the other notebook, so ./.code, +1 or In[1] would read or
+    // write that notebook's cells (R and Prolog copy /nb/ back by position
+    // after the run, which would overwrite them). While the run's notebook is
+    // not the active one, /nb/ access from the run is refused with an error
+    // that says why. Cross-notebook access stays at /workbook/, under its own
+    // settings. UI calls (_setCellName, _updateCellUI) are not runs.
+
+    /** Pin /nb/ to this cell and its notebook for one run (app.js). */
+    beginRun(cell) {
+        this._run = { cell, notebookId: this._notebookOf(cell) };
+        const index = this._getCells().indexOf(cell);
+        this._contextIndex = index >= 0 ? index : null;
+    }
+
+    /** End the run started by beginRun(cell). */
+    endRun(cell) {
+        if (this._run && this._run.cell === cell) {
+            this._run = null;
+            this._contextIndex = null;
+        }
+    }
+
+    _notebookOf(cell) {
+        const nm = window.notebookManager;
+        if (!nm || typeof nm.getNotebooks !== 'function') return undefined; // single notebook
+        for (const nb of nm.getNotebooks()) {
+            const cells = nb.isActive ? (window._cells || []) : (nb.cells || []);
+            if (cells.includes(cell)) return nb.id;
+        }
+        return null; // the cell is in no notebook (deleted, or its notebook closed)
+    }
+
+    /** True unless a run is in progress whose notebook is not the active one. */
+    runNotebookActive() {
+        if (!this._run || this._run.notebookId === undefined) return true;
+        const nm = window.notebookManager;
+        const active = nm && nm.getActiveNotebook ? nm.getActiveNotebook() : null;
+        return this._run.notebookId !== null && !!active && active.id === this._run.notebookId;
+    }
+
+    runNotebookInactiveMessage() {
+        const fallback = '/nb/ refused: you switched away from the notebook this cell is running in. Switch back and run it again.';
+        const key = 'notebookVfs.runNotebookInactive';
+        const text = typeof window.t === 'function' ? window.t(key) : '';
+        return text && text !== key ? text : fallback;
+    }
+
+    _checkRun() {
+        if (!this.runNotebookActive()) throw new Error(this.runNotebookInactiveMessage());
+    }
+
+    /** The run's own cell index in the active notebook ("." in paths). */
+    _contextIdx() {
+        if (this._run) {
+            const index = this._getCells().indexOf(this._run.cell);
+            return index >= 0 ? index : null;
+        }
+        return this._contextIndex;
     }
 
     /**
@@ -100,15 +167,16 @@ class NotebookVFS {
 
         // Relative: +N or -N (from context cell)
         if (/^[+-]\d+$/.test(ident)) {
-            if (this._contextIndex === null) return null;
+            const context = this._contextIdx();
+            if (context === null) return null;
             const offset = parseInt(ident, 10);
-            const target = this._contextIndex + offset;
+            const target = context + offset;
             return (target >= 0 && target < cells.length) ? target : null;
         }
 
         // Self: "."
         if (ident === '.') {
-            return this._contextIndex;
+            return this._contextIdx();
         }
 
         // Positional: In[N] (1-based)
@@ -137,6 +205,7 @@ class NotebookVFS {
      * @returns {string|null}
      */
     _getCellProperty(index, prop) {
+        this._checkRun();
         const cells = this._getCells();
         if (index < 0 || index >= cells.length) return null;
         const cell = cells[index];
@@ -184,13 +253,22 @@ class NotebookVFS {
      * @returns {boolean} success
      */
     _setCellProperty(index, prop, value) {
+        this._checkRun();
+        return this._setActiveCellProperty(index, prop, value);
+    }
+
+    /**
+     * _setCellProperty without the run check, for /workbook/ writes that
+     * target the active notebook by name (allowed by crossNotebookWrite).
+     */
+    _setActiveCellProperty(index, prop, value) {
         const cells = this._getCells();
         if (index < 0 || index >= cells.length) return false;
         const cell = cells[index];
         const settings = this._getSettings();
 
         // Check write permission
-        if (!settings.sameNotebookWrite && index !== this._contextIndex) {
+        if (!settings.sameNotebookWrite && index !== this._contextIdx()) {
             console.warn('[NotebookVFS] Write to other cells disabled by settings');
             return false;
         }
@@ -325,6 +403,7 @@ class NotebookVFS {
      * @returns {boolean} success
      */
     createCell(name) {
+        this._checkRun();
         const cells = this._getCells();
 
         // Validate name
@@ -383,6 +462,7 @@ class NotebookVFS {
      * @returns {boolean} success
      */
     deleteCell(ident) {
+        this._checkRun();
         const index = this._resolveCell(ident);
         if (index === null) {
             console.warn('[NotebookVFS] Cell not found for deletion:', ident);
@@ -467,6 +547,7 @@ class NotebookVFS {
      * @returns {string|Uint8Array|null}
      */
     readFile(path) {
+        this._checkRun();
         const parsed = this._parsePath(path);
 
         // List cells
@@ -493,6 +574,7 @@ class NotebookVFS {
      * @returns {boolean} success
      */
     writeFile(path, content) {
+        this._checkRun();
         const parsed = this._parsePath(path);
         if (parsed.isList || !parsed.cellIdent) return false;
 
@@ -514,6 +596,7 @@ class NotebookVFS {
      * @returns {boolean}
      */
     exists(path) {
+        this._checkRun();
         const parsed = this._parsePath(path);
         if (parsed.isList) return true;  // /nb/ always exists
 
@@ -534,6 +617,7 @@ class NotebookVFS {
      * @returns {object|null}
      */
     stat(path) {
+        this._checkRun();
         const parsed = this._parsePath(path);
 
         if (parsed.isList) {
@@ -568,6 +652,7 @@ class NotebookVFS {
      * @returns {Array<string>|null}
      */
     listDir(path) {
+        this._checkRun();
         const parsed = this._parsePath(path);
 
         if (parsed.isList) {
@@ -605,6 +690,7 @@ class NotebookVFS {
      * @returns {string|null}
      */
     vfs_list_dir(path) {
+        this._checkRun();
         const parsed = this._parsePath(path);
 
         if (parsed.isList) {
@@ -852,7 +938,7 @@ class WorkbookVFS {
 
         // For active notebook, delegate to NotebookVFS
         if (parsed.notebook.isActive && window.notebookVFS) {
-            return window.notebookVFS._setCellProperty(index, parsed.property, content);
+            return window.notebookVFS._setActiveCellProperty(index, parsed.property, content);
         }
 
         // For inactive notebooks, modify the cell data directly

@@ -651,6 +651,7 @@
     "notebookManager.closeWarning.body": "SciREPL автоматически сохраняет открытые книги, но при закрытии «{name}» она будет удалена из этого приложения. Сначала экспортируйте её, если хотите сохранить копию в виде файла.",
     "notebookManager.closeWarning.dontShowAgain": "Больше не показывать это пояснение",
     "notebookVfs.cellNameTitle": "Имя ячейки: {name}",
+    "notebookVfs.runNotebookInactive": "Доступ к /nb/ запрещён: вы ушли из блокнота, в котором выполняется эта ячейка. Вернитесь в него и запустите её снова.",
     "runtime.pythonDownloading": "Загрузка среды выполнения Python…",
     "runtime.pyodideCdnFailed": "Не удалось загрузить Pyodide из CDN",
     "runtime.pythonInitializing": "Инициализация Pyodide + NumPy + SymPy…",

@@ -105,12 +105,18 @@
     // into each other's cards. Each run holds the pointer for its whole
     // execution, including error rendering; the next one waits its turn.
     let outputChain = Promise.resolve();
-    function withOutputCard(card, fn) {
+    // With a cell, /nb/ is pinned to that cell and its notebook for the run
+    // (see NotebookVFS.beginRun): a notebook switch mid-run cannot redirect
+    // the run's /nb/ reads and writes to the other notebook.
+    function withOutputCard(card, fn, cell = null) {
         const run = outputChain.then(async () => {
             window._currentOutputCard = card;
+            const vfs = cell && window.notebookVFS && window.notebookVFS.beginRun ? window.notebookVFS : null;
+            if (vfs) vfs.beginRun(cell);
             try {
                 return await fn();
             } finally {
+                if (vfs) vfs.endRun(cell);
                 if (window._currentOutputCard === card) window._currentOutputCard = null;
             }
         });
@@ -1415,12 +1421,6 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         setStatus('app.status.running', undefined, 'running');
 
         await withOutputCard(outputCard, async () => {
-        // Set NotebookVFS context to this cell
-        if (window.notebookVFS) {
-            const cellIdx = window._cells.indexOf(cell);
-            if (cellIdx >= 0) window.notebookVFS.setContext(cellIdx);
-        }
-
         try {
             await executeCode(code, language);
 
@@ -1445,7 +1445,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             }
             window.renderText(err && err.message ? err.message : String(err), true);
         }
-        });
+        }, cell);
         // Run/Ready are restored by reRunCell()'s endRun(), which also runs
         // when error rendering itself threw.
         saveCellsToSession();
@@ -1948,7 +1948,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                         }
                     }
                     window.renderText(err.message, true);
-                } });
+                } }, cell);
             } else {
                 // No auto-execute: remove empty output card
                 outputCard.remove();
@@ -2068,11 +2068,6 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             input.style.height = 'auto';
         }
 
-        // Set NotebookVFS context to this cell
-        if (window.notebookVFS) {
-            window.notebookVFS.setContext(window._cells.length - 1);
-        }
-
         if (cellType === 'markdown') {
             const body = outputCard.querySelector('.card-body');
             body.innerHTML = renderMarkdown(code);
@@ -2108,7 +2103,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                     }
                 }
                 window.renderText(err && err.message ? err.message : String(err), true);
-            } });
+            } }, cell);
             // Run/Ready are restored by runCode()'s endRun(), which also runs
             // when error rendering itself threw.
 

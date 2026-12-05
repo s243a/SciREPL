@@ -471,6 +471,13 @@ class RKernel {
     async _syncNbFromWebR() {
         const nbvfs = window.notebookVFS;
         if (!nbvfs) return;
+        // The copy-back matches cells by position in the active notebook.
+        // If the user switched notebooks during the run, that is another
+        // notebook: skip it and say so (NotebookVFS run pinning).
+        if (nbvfs.runNotebookActive && !nbvfs.runNotebookActive()) {
+            if (window.renderText) window.renderText(nbvfs.runNotebookInactiveMessage(), true);
+            return;
+        }
 
         const cells = window._cells || [];
         if (cells.length === 0) return;

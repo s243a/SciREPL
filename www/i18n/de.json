@@ -668,6 +668,7 @@
     "notebookManager.closeWarning.body": "SciREPL speichert geöffnete Arbeitsmappen automatisch, aber wenn Sie „{name}“ schließen, wird sie aus dieser App entfernt. Exportieren Sie sie zuerst, wenn Sie eine Kopie als Datei behalten möchten.",
     "notebookManager.closeWarning.dontShowAgain": "Diese Erklärung nicht mehr anzeigen",
     "notebookVfs.cellNameTitle": "Zellenname: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ verweigert: Du hast das Notizbuch verlassen, in dem diese Zelle läuft. Wechsle zurück und führe sie erneut aus.",
     "runtime.pythonDownloading": "Python-Laufzeitumgebung wird heruntergeladen…",
     "runtime.pyodideCdnFailed": "Pyodide konnte nicht aus dem CDN geladen werden",
     "runtime.pythonInitializing": "Pyodide + NumPy + SymPy werden initialisiert…",

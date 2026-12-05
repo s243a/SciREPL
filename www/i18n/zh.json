@@ -651,6 +651,7 @@
     "notebookManager.closeWarning.body": "SciREPL 会自动保存打开的工作簿，但关闭“{name}”会将其从此应用中移除。如果想保留文件副本，请先将其导出。",
     "notebookManager.closeWarning.dontShowAgain": "不再显示此说明",
     "notebookVfs.cellNameTitle": "单元格名称：{name}",
+    "notebookVfs.runNotebookInactive": "/nb/ 被拒绝：你已离开此单元格正在运行的笔记本。请切换回去并重新运行。",
     "runtime.pythonDownloading": "正在下载 Python 运行环境…",
     "runtime.pyodideCdnFailed": "无法从 CDN 加载 Pyodide",
     "runtime.pythonInitializing": "正在初始化 Pyodide + NumPy + SymPy…",

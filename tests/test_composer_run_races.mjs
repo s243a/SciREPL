@@ -23,6 +23,9 @@
 //   8. Run All and Run All Below in notebook C, switch to D while C's first
 //      cell runs: that cell finishes in C, the batch stops, no D cell runs
 //      (C and D share cell IDs, so following window._cells would run D's).
+//   9. A run in notebook E reads and writes /nb/./.code and /nb/In[1]/.code
+//      after the user switched to F (cross-notebook writes off): both are
+//      refused with a message, F and E are unchanged. Back in E, /nb/ works.
 import { chromium } from 'playwright';
 
 const TIMEOUT = 180_000;
@@ -339,6 +342,59 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         const full = await outputsIn(lastCase.nbC);
         check('Run All without a switch runs every cell',
             full['print(7101)'].out === '7101' && full['print(7102)'].out === '7102', JSON.stringify(full));
+
+        // --- 9: /nb/ access from a run whose notebook is no longer active ---
+        await page.evaluate(() => {
+            const v = window.notebookVFS;
+            v._saveSettings({ ...v._getSettings(), crossNotebookWrite: false, crossNotebookRead: false });
+        });
+        const nbProbe = [
+            'r = []',
+            "for path in ('.', 'In[1]'):",
+            '    try:',
+            "        nb_read(path, '.code'); r.append('read-ok')",
+            '    except Exception as e:',
+            "        r.append('read-refused' if 'switched away' in str(e) else 'read-error:' + str(e)[:60])",
+            '    try:',
+            "        nb_write(path, '.code', 'print(9999)'); r.append('write-ok')",
+            '    except Exception as e:',
+            "        r.append('write-refused' if 'switched away' in str(e) else 'write-error:' + str(e)[:60])",
+            "print(' '.join(r))",
+        ].join('\n');
+        const nbE = await page.evaluate(() => window.notebookManager.createNotebook({ name: 'Pin E' }).id);
+        const nbF = await makeNotebook('Pin F', ['print(8101)']);
+        await page.evaluate((id) => window.notebookManager.switchTo(id), nbE);
+        await ready();
+        await page.evaluate(() => { window.__gates.exec = true; });
+        await submit(nbProbe);
+        await waiting(1);
+        await page.evaluate((id) => window.notebookManager.switchTo(id), nbF);
+        await page.evaluate(() => window.__release());
+        await ready();
+        await page.waitForTimeout(300);
+        const codesIn = (id) => page.evaluate((nid) => {
+            const nb = window.notebookManager.getNotebook(nid);
+            return (nb.isActive ? window._cells : nb.cells).map((c) => c.code);
+        }, id);
+        const eOut = await outputsIn(nbE);
+        const probe = eOut[nbProbe] || {};
+        check('/nb/ after a switch: the run\'s relative and In[1] reads and writes are refused',
+            probe.out === 'read-refused write-refused read-refused write-refused', JSON.stringify(probe));
+        check('/nb/ after a switch: the active notebook F is untouched',
+            JSON.stringify(await codesIn(nbF)) === JSON.stringify(['print(8101)']), JSON.stringify(await codesIn(nbF)));
+        check('/nb/ after a switch: the run\'s own notebook E is unchanged too',
+            JSON.stringify(await codesIn(nbE)) === JSON.stringify([nbProbe]), JSON.stringify(await codesIn(nbE)));
+        // Back in E, a run's /nb/ works as before (and the pin was released).
+        await page.evaluate((id) => window.notebookManager.switchTo(id), nbE);
+        await ready();
+        await page.evaluate(() => window.runAllCells());
+        await ready();
+        const again = (await outputsIn(nbE))[nbProbe] || (await outputsIn(nbE))['print(9999)'] || {};
+        check('/nb/ in its own notebook still reads and writes',
+            again.out === 'read-ok write-ok read-ok write-ok' && JSON.stringify(await codesIn(nbE)) === JSON.stringify(['print(9999)']),
+            JSON.stringify({ again, codes: await codesIn(nbE) }));
+        check('/nb/ outside a run is not pinned', await page.evaluate(() => window.notebookVFS.runNotebookActive()
+            && window.notebookVFS._run === null));
 
         // --- Persisted state: reload ---
         await page.evaluate(() => window.notebookManager.saveState());
