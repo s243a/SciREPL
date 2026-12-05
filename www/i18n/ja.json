@@ -652,6 +652,7 @@
     "notebookManager.closeWarning.body": "SciREPLは開いているワークブックを自動保存しますが、「{name}」を閉じると、このアプリから削除されます。ファイルとしてコピーを残したい場合は、先にエクスポートしてください。",
     "notebookManager.closeWarning.dontShowAgain": "この説明を今後表示しない",
     "notebookVfs.cellNameTitle": "セル名: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ は拒否されました：このセルが実行中のノートブックから切り替えました。元に戻って、もう一度実行してください。",
     "runtime.pythonDownloading": "Python ランタイムをダウンロード中…",
     "runtime.pyodideCdnFailed": "CDN からの Pyodide の読み込みに失敗しました",
     "runtime.pythonInitializing": "Pyodide + NumPy + SymPy を初期化中…",

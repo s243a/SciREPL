@@ -665,6 +665,7 @@
     "notebookManager.closeWarning.body": "SciREPL enregistre automatiquement les classeurs ouverts, mais lorsque vous fermez « {name} », il est supprimé de cette application. Exportez-le d’abord si vous souhaitez en conserver une copie sous forme de fichier.",
     "notebookManager.closeWarning.dontShowAgain": "Ne plus afficher cette explication",
     "notebookVfs.cellNameTitle": "Nom de la cellule : {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ refusé : vous avez quitté le carnet dans lequel cette cellule s'exécute. Revenez-y et relancez-la.",
     "runtime.pythonDownloading": "Téléchargement de l’environnement d’exécution Python…",
     "runtime.pyodideCdnFailed": "Échec du chargement de Pyodide à partir de CDN",
     "runtime.pythonInitializing": "Initialisation de Pyodide + NumPy + SymPy…",

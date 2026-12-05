@@ -651,6 +651,7 @@
     "notebookManager.closeWarning.body": "يحفظ SciREPL المصنفات المفتوحة تلقائيًا، لكن إغلاق “{name}” سيزيله من هذا التطبيق. صدّره أولًا إذا أردت الاحتفاظ بنسخة منه على هيئة ملف.",
     "notebookManager.closeWarning.dontShowAgain": "عدم عرض هذا الشرح مرة أخرى",
     "notebookVfs.cellNameTitle": "اسم الخلية: {name}",
+    "notebookVfs.runNotebookInactive": "رُفض الوصول إلى /nb/: انتقلت من الدفتر الذي تعمل فيه هذه الخلية. ارجع إليه وشغّلها مرة أخرى.",
     "runtime.pythonDownloading": "جارٍ تنزيل بيئة تشغيل Python…",
     "runtime.pyodideCdnFailed": "فشل تحميل Pyodide من CDN",
     "runtime.pythonInitializing": "جارٍ تهيئة Pyodide + NumPy + SymPy…",

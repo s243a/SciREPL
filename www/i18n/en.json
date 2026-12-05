@@ -1054,6 +1054,7 @@
     "notebookManager.closeWarning.body": "SciREPL auto-saves open workbooks, but closing “{name}” removes it from this app. Export it first if you want to keep a file copy.",
     "notebookManager.closeWarning.dontShowAgain": "Don’t show this explanation again",
     "notebookVfs.cellNameTitle": "Cell name: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ refused: you switched away from the notebook this cell is running in. Switch back and run it again.",
     "runtime.pythonDownloading": "Downloading Python runtime…",
     "runtime.pyodideCdnFailed": "Failed to load Pyodide from CDN",
     "runtime.pythonInitializing": "Initializing Pyodide + NumPy + SymPy…",
