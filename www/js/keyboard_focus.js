@@ -370,7 +370,13 @@
                 const acts = actions(item);
                 if (acts && acts.length) {
                     e.preventDefault();
-                    openActionsMenu(item, acts, typeof actionsLabel === 'function' ? actionsLabel() : actionsLabel);
+                    openActionsMenu(item, acts, typeof actionsLabel === 'function' ? actionsLabel() : actionsLabel, () => {
+                        // Like Enter: if the action re-renders the group
+                        // later (Open notebook loads it first), follow it.
+                        restoreFocus = Date.now() + 5000;
+                        activated = item;
+                        schedule();
+                    });
                 }
                 return;
             }
@@ -458,7 +464,7 @@
      * Up/Down/Home/End move, Enter or Space runs one, Escape or Tab closes;
      * focus returns to the anchor before the action runs.
      */
-    function openActionsMenu(anchor, actions, label) {
+    function openActionsMenu(anchor, actions, label, onRun) {
         closeActionsMenu(false);
         suppressContextMenu = Date.now() + 1000;
         const m = document.createElement('div');
@@ -484,6 +490,7 @@
                 e.preventDefault();
                 if (a.disabled) return;
                 closeActionsMenu(true);
+                if (onRun) onRun(a);
                 a.run();
                 // Moving or re-rendering the anchor can drop focus: put it back.
                 requestAnimationFrame(() => {

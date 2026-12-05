@@ -342,6 +342,38 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await switchByKeyboard(nbIds[0]);
         await cellPath('notebook 1 after reload');
 
+        // Shift+F10 -> Open notebook: the list re-renders once the notebook
+        // has loaded; focus must follow to the opened notebook, not drop.
+        const openByMenu = async (layout, itemSel, targetId) => {
+            await page.focus(`${itemSel}.active`);
+            await page.keyboard.press('End');
+            for (let i = 0; i < 10; i++) {
+                if (await page.evaluate((id) => document.activeElement?.dataset.notebookId === id, targetId)) break;
+                await page.keyboard.press(layout === 'tabs' ? 'ArrowLeft' : 'ArrowUp');
+            }
+            await page.keyboard.press('Shift+F10');
+            await menuChoose('Open notebook');
+            await page.waitForFunction((id) => window.notebookManager.getActiveNotebook().id === id, targetId, { timeout: 10_000 });
+            const landed = await page.waitForFunction((sel) => {
+                const a = document.activeElement;
+                return a && a.isConnected && a.matches(sel + '.active') ? a.dataset.notebookId : false;
+            }, itemSel, { timeout: 5000 }).then((h) => h.jsonValue(), () => page.evaluate(() => {
+                const a = document.activeElement;
+                return { lost: true, tag: a?.tagName, id: a?.id, cls: a?.className };
+            }));
+            check(`notebooks (${layout}): Shift+F10 > Open notebook keeps focus on the opened notebook`,
+                landed === targetId, JSON.stringify(landed));
+            await page.keyboard.press('Tab');
+            const cell = await focusedCell();
+            check(`notebooks (${layout}): then Tab reaches the opened notebook's cells`, !!cell && cell.shown, JSON.stringify(cell));
+        };
+        await openByMenu('sidebar', '#sidebar-notebook-list .sidebar-notebook-item', nb2);
+        await page.evaluate(() => window.notebookManager.setUIMode('tabs'));
+        await frame();
+        await openByMenu('tabs', '#notebook-selector-container .notebook-tab', nbIds[0]);
+        await page.evaluate(() => window.notebookManager.setUIMode('auto'));
+        await frame();
+
         // --- Sections: one Tab per section (in "Tab moves focus" mode) ---
         const where = () => page.evaluate(() => {
             const a = document.activeElement;
