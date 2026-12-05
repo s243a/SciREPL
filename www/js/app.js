@@ -77,14 +77,19 @@
     // beginRun()/endRun(); only the last one to finish re-enables Run and
     // reports Ready, so no path restores a stale snapshot of another's state.
     let runsInFlight = 0;
+    // Of those, the ones that execute code (an Insert from Help does not):
+    // a new run is refused only while one of these is going.
+    let executingRuns = 0;
 
-    function beginRun() {
+    function beginRun(executes = true) {
         runsInFlight++;
+        if (executes) executingRuns++;
         runBtn.disabled = true;
     }
 
-    function endRun() {
+    function endRun(executes = true) {
         runsInFlight = Math.max(0, runsInFlight - 1);
+        if (executes) executingRuns = Math.max(0, executingRuns - 1);
         if (runsInFlight === 0) {
             setStatus('status.ready', undefined, 'ready');
             runBtn.disabled = false;
@@ -684,7 +689,7 @@
         // only re-renders, so it is not held back.
         const busy = (below) => {
             const c = window._cells.find(x => x.id === cellId);
-            if (runsInFlight === 0 || (!below && c && c.type === 'markdown')) return false;
+            if (executingRuns === 0 || (!below && c && c.type === 'markdown')) return false;
             notify('app.notices.runBusy');
             textarea.focus();
             return true;
@@ -1833,11 +1838,11 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
     // badge truthful for whichever finishes last.
     window._processImport = async function (cellDefs, autoExecute) {
         if (!window.kernelManager) return [];
-        beginRun();
+        beginRun(!!autoExecute);
         try {
             return await processImportInner(cellDefs, autoExecute);
         } finally {
-            endRun();
+            endRun(!!autoExecute);
         }
     };
 
@@ -1960,7 +1965,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         if (!input.value.trim()) return;
         // One run at a time, like the disabled Run button: overlapping runs
         // share the output card. The draft stays in the box.
-        if (runsInFlight > 0) {
+        if (executingRuns > 0) {
             notify('app.notices.runBusy');
             return;
         }

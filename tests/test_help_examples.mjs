@@ -377,15 +377,20 @@ try {
     check('(b) an autoExecute import ends with Run enabled and Ready',
         !state.runDisabled && state.status === 'status.ready', JSON.stringify(state));
 
-    // (c) A running cell finishes while an import is still in flight.
+    // (c) A running cell finishes while an import is still in flight. One
+    // execution writes output at a time (app.js withOutputCard), so the
+    // import's cell waits for the running cell, then runs.
     await startHeldRun('c1');
     await page.evaluate(() => {
         window.__importDone = false;
         window.importCells([{ code: '// HOLD_c2', type: 'code', language: 'javascript' }],
             { autoExecute: true }).then(() => { window.__importDone = true; });
     });
-    await page.waitForFunction(() => Boolean(window.__holds.c2), null, { timeout: TIMEOUT });
+    await page.waitForTimeout(150);
+    check('(c) the import\'s cell waits while another cell runs',
+        await page.evaluate(() => !window.__holds.c2));
     await page.evaluate(() => window.__holds.c1());
+    await page.waitForFunction(() => Boolean(window.__holds.c2), null, { timeout: TIMEOUT });
     await page.waitForTimeout(150);
     state = await runState();
     check('(c) the finished cell does not re-enable Run while the import still runs',
