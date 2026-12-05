@@ -20,6 +20,9 @@
 //      submission still runs as Python.
 //   7. Completion does not pull focus back to the composer if the user moved
 //      on (or switched notebook); it does if focus was still there.
+//   8. Run All and Run All Below in notebook C, switch to D while C's first
+//      cell runs: that cell finishes in C, the batch stops, no D cell runs
+//      (C and D share cell IDs, so following window._cells would run D's).
 import { chromium } from 'playwright';
 
 const TIMEOUT = 180_000;
@@ -57,7 +60,7 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         // Gates: while armed, the next execute / ensureReady waits for release().
         const installGates = () => page.evaluate(() => {
             const km = window.kernelManager;
-            const g = window.__gates = { exec: false, init: false, waiting: [], fakeNotReady: false };
+            const g = window.__gates = { exec: false, init: false, waiting: [], fakeNotReady: false, log: [] };
             const hold = () => new Promise((r) => g.waiting.push(r));
             // Python runs through pyodide.runPythonAsync (app.js
             // executePythonLegacy); other languages through km.execute.
@@ -65,7 +68,7 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
             km.execute = async (code, lang) => { if (g.exec) await hold(); return exec(code, lang); };
             const py = km.getKernel('python').getPyodide();
             const runAsync = py.runPythonAsync.bind(py);
-            py.runPythonAsync = async (...args) => { if (g.exec) await hold(); return runAsync(...args); };
+            py.runPythonAsync = async (...args) => { g.log.push(String(args[0])); if (g.exec) await hold(); return runAsync(...args); };
             const isReady = km.isReady.bind(km);
             km.isReady = (lang) => (g.fakeNotReady ? false : isReady(lang));
             const ensure = km.ensureReady.bind(km);
@@ -267,6 +270,75 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
             await page.evaluate(() => document.activeElement?.id || document.activeElement?.className));
         check('switch while running: the cell and its output stay in notebook A',
             a.codes.includes('print(4242)') && a.outputs.some((o) => o.includes('4242')), JSON.stringify(a));
+
+        // --- 8: switch notebook while Run All / Run All Below is running ---
+        const makeNotebook = async (name, codes) => {
+            const id = await page.evaluate((n) => window.notebookManager.createNotebook({ name: n }).id, name);
+            await page.evaluate((nid) => window.notebookManager.switchTo(nid), id);
+            await page.evaluate((cs) => window.importCells(cs.map((code) => ({ code, type: 'code', language: 'python' }))), codes);
+            return id;
+        };
+        const outputsIn = (id) => page.evaluate((nid) => {
+            const nb = window.notebookManager.getNotebook(nid);
+            const cells = nb.isActive ? window._cells : nb.cells;
+            const out = {};
+            for (const c of cells) {
+                const card = c.outputCard ? c.outputCard.querySelector('.card-body')?.textContent || '' : '';
+                out[c.code] = { id: String(c.id), out: card.trim(), last: (c.lastOutput || '').trim() };
+            }
+            return out;
+        }, id);
+        const batchCase = async (label, start) => {
+            const nbC = await makeNotebook(`${label} C`, ['print(7101)', 'print(7102)']);
+            const nbD = await makeNotebook(`${label} D`, ['print(7201)', 'print(7202)']);
+            await page.evaluate((id) => window.notebookManager.switchTo(id), nbC);
+            await ready();
+            await page.evaluate(() => { window.__gates.log = []; window.__gates.exec = true; });
+            await start(nbC);
+            await waiting(1);
+            await page.evaluate((id) => window.notebookManager.switchTo(id), nbD);
+            await page.evaluate(() => window.__release());
+            await ready();
+            await page.waitForTimeout(500);
+            await ready();
+            const ran = await page.evaluate(() => window.__gates.log.slice());
+            const c = await outputsIn(nbC), d = await outputsIn(nbD);
+            const dDom = await page.evaluate((nid) => window.notebookManager.getNotebook(nid).replContainer?.textContent || '', nbD);
+            check(`${label}: the notebooks share cell IDs (the case that went wrong)`,
+                c['print(7101)'].id === d['print(7201)'].id, JSON.stringify({ c: c['print(7101)'].id, d: d['print(7201)'].id }));
+            check(`${label}: the running cell finished in its own notebook`,
+                c['print(7101)'].out === '7101' && c['print(7101)'].last === '7101', JSON.stringify(c['print(7101)']));
+            check(`${label}: no cell in the other notebook ran`,
+                !ran.some((x) => /72\d\d/.test(x)) && !d['print(7201)'].out && !d['print(7202)'].out
+                && !/7101|7201|7202/.test(dDom.replace(/print\(\d+\)/g, '')),
+                JSON.stringify({ ran, d }));
+            check(`${label}: the rest of the batch stopped`,
+                !ran.some((x) => x.includes('7102')) && !c['print(7102)'].out, JSON.stringify({ ran, c }));
+            check(`${label}: a notice says the run stopped`, /stopped/i.test(await notice()), await notice());
+            return { nbC, nbD };
+        };
+        await batchCase('Run All', async () => {
+            await page.evaluate(() => { window.__batch = window.runAllCells(); });
+        });
+        const lastCase = await batchCase('Run All Below', async (nbC) => {
+            await page.evaluate((nid) => {
+                const box = window.notebookManager.getNotebook(nid).replContainer;
+                const id = window._cells.find((x) => x.code === 'print(7101)').id;
+                box.querySelector(`.card-input[data-cell-id="${id}"] .cell-edit-btn`).click();
+            }, nbC);
+            await page.evaluate((nid) => {
+                const box = window.notebookManager.getNotebook(nid).replContainer;
+                const id = window._cells.find((x) => x.code === 'print(7101)').id;
+                box.querySelector(`.card-input[data-cell-id="${id}"] .cell-run-below-btn`).click();
+            }, nbC);
+        });
+        // Without a switch, Run All still runs every cell of its notebook.
+        await page.evaluate((id) => window.notebookManager.switchTo(id), lastCase.nbC);
+        await page.evaluate(() => window.runAllCells());
+        await ready();
+        const full = await outputsIn(lastCase.nbC);
+        check('Run All without a switch runs every cell',
+            full['print(7101)'].out === '7101' && full['print(7102)'].out === '7102', JSON.stringify(full));
 
         // --- Persisted state: reload ---
         await page.evaluate(() => window.notebookManager.saveState());

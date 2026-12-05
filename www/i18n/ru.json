@@ -633,6 +633,7 @@
     "app.errors.failedToLoadLanguage": "Не удалось загрузить {language}: {message}",
     "app.notices.runBusy": "Дождитесь окончания текущего запуска. Ваш код остаётся в поле ввода.",
     "app.notices.runCancelledNotebookChanged": "Не выполнено: блокнот сменился, пока загружался язык. Ваш код остаётся в поле ввода.",
+    "app.notices.runAllStoppedNotebookChanged": "Выполнение остановлено: вы переключили блокнот. Остальные ячейки не выполнены.",
     "app.output.truncated": "\n… (вывод обрезан, всего {length} символов)",
     "app.output.errorFallback": "Ошибка",
     "app.search.zeroResults": "0 результатов",

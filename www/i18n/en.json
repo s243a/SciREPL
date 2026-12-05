@@ -1036,6 +1036,7 @@
     "app.errors.failedToLoadLanguage": "Failed to load {language}: {message}",
     "app.notices.runBusy": "Wait for the current run to finish. Your code is still in the box.",
     "app.notices.runCancelledNotebookChanged": "Not run: the notebook changed while the language loaded. Your code is still in the box.",
+    "app.notices.runAllStoppedNotebookChanged": "Run stopped: you switched notebooks. The remaining cells were not run.",
     "app.output.truncated": "\n… (output truncated, {length} characters total)",
     "app.output.errorFallback": "Error",
     "app.search.zeroResults": "0 results",

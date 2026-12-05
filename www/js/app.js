@@ -1483,16 +1483,34 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         const pre = window._cells[idx].inputCard.querySelector('pre');
         if (pre) setPreHighlighted(pre, code, window._cells[idx].language || 'python', window._cells[idx].type === 'markdown');
 
-        for (let i = idx; i < window._cells.length; i++) {
-            await reRunCell(window._cells[i].id, window._cells[i].code);
-        }
+        await runCellBatch(window._cells.slice(idx).map(c => c.id));
     }
 
     window.runAllCells = async function () {
-        for (let i = 0; i < window._cells.length; i++) {
-            await reRunCell(window._cells[i].id, window._cells[i].code);
-        }
+        await runCellBatch(window._cells.map(c => c.id));
     };
+
+    // Run the given cells, in order, in the notebook the batch started in.
+    // Cell IDs restart in every notebook, and window._cells is swapped on a
+    // notebook switch, so a batch that kept reading it would run the other
+    // notebook's cells. The cell already running finishes in its own notebook
+    // (its cards and cell object belong there); the rest of the batch stops.
+    // Any switch counts, even back again (switchTo swaps in a new array).
+    async function runCellBatch(ids) {
+        const nm = window.notebookManager;
+        const activeId = () => (nm && nm.getActiveNotebook() ? nm.getActiveNotebook().id : null);
+        const owner = activeId();
+        const cells = window._cells;
+        for (const id of ids) {
+            if (window._cells !== cells || activeId() !== owner) {
+                notify('app.notices.runAllStoppedNotebookChanged');
+                return;
+            }
+            const cell = cells.find(c => c.id === id);
+            if (!cell) continue; // deleted while the batch ran
+            await reRunCell(id, cell.code);
+        }
+    }
 
     // Expose cell operations for testing and external use
     window.deleteCell = deleteCell;
