@@ -94,6 +94,25 @@
         }
     }
 
+    // One execution writes output at a time. Output goes to the shared
+    // window._currentOutputCard, so overlapping runs (a cell's Run during a
+    // composer run, Run All Below, an import that runs its cells) would write
+    // into each other's cards. Each run holds the pointer for its whole
+    // execution, including error rendering; the next one waits its turn.
+    let outputChain = Promise.resolve();
+    function withOutputCard(card, fn) {
+        const run = outputChain.then(async () => {
+            window._currentOutputCard = card;
+            try {
+                return await fn();
+            } finally {
+                if (window._currentOutputCard === card) window._currentOutputCard = null;
+            }
+        });
+        outputChain = run.catch(() => { });
+        return run;
+    }
+
     function clearUiText(el) {
         if (!el) return;
         el.textContent = '';
@@ -660,12 +679,25 @@
         });
         typeSwitch.classList.toggle('markdown-active', cellType === 'markdown');
 
+        // While another run is busy, say so and keep the editor open with
+        // the draft, before anything is closed (like the composer). Markdown
+        // only re-renders, so it is not held back.
+        const busy = (below) => {
+            const c = window._cells.find(x => x.id === cellId);
+            if (runsInFlight === 0 || (!below && c && c.type === 'markdown')) return false;
+            notify('app.notices.runBusy');
+            textarea.focus();
+            return true;
+        };
+
         actions.querySelector('.cell-run-btn').addEventListener('click', () => {
+            if (busy(false)) return;
             const newCode = textarea.value.trim();
             exitEditMode(inputCard, cellId, newCode, true);
         });
 
         actions.querySelector('.cell-run-below-btn').addEventListener('click', () => {
+            if (busy(true)) return;
             const newCode = textarea.value.trim();
             exitEditMode(inputCard, cellId, newCode, false);
             if (newCode) runCellAndBelow(cellId, newCode);
@@ -678,6 +710,7 @@
         textarea.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && (e.shiftKey || e.ctrlKey)) {
                 e.preventDefault();
+                if (busy(false)) return;
                 exitEditMode(inputCard, cellId, textarea.value.trim(), true);
             }
             if (e.key === 'Escape') {
@@ -1375,8 +1408,8 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
 
         runBtn.disabled = true;
         setStatus('app.status.running', undefined, 'running');
-        window._currentOutputCard = outputCard;
 
+        await withOutputCard(outputCard, async () => {
         // Set NotebookVFS context to this cell
         if (window.notebookVFS) {
             const cellIdx = window._cells.indexOf(cell);
@@ -1406,11 +1439,10 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 }
             }
             window.renderText(err && err.message ? err.message : String(err), true);
-        } finally {
-            // Run/Ready are restored by reRunCell()'s endRun(), which also
-            // runs when error rendering itself threw.
-            window._currentOutputCard = null;
         }
+        });
+        // Run/Ready are restored by reRunCell()'s endRun(), which also runs
+        // when error rendering itself threw.
         saveCellsToSession();
     }
 
@@ -1710,6 +1742,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
      * their outputs without re-executing the code.
      */
     window.renderJupyterOutputs = function (outputs, outputCard) {
+        const previous = window._currentOutputCard; // a run may be in flight
         window._currentOutputCard = outputCard;
         try {
             for (const out of outputs) {
@@ -1755,7 +1788,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 }
             }
         } finally {
-            window._currentOutputCard = null;
+            window._currentOutputCard = previous;
         }
     };
 
@@ -1867,17 +1900,16 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 try {
                     await km.ensureReady(language);
                 } catch (err) {
-                    window._currentOutputCard = outputCard;
-                    window.renderText(window.t('app.errors.failedToLoadLanguage', {
-                        language: langLabel(language) || language,
-                        message: err.message
-                    }), true);
-                    window._currentOutputCard = null;
+                    await withOutputCard(outputCard, async () => {
+                        window.renderText(window.t('app.errors.failedToLoadLanguage', {
+                            language: langLabel(language) || language,
+                            message: err.message
+                        }), true);
+                    });
                     continue;
                 }
 
-                window._currentOutputCard = outputCard;
-                try {
+                await withOutputCard(outputCard, async () => { try {
                     await executeCode(def.code, language);
                     const body = outputCard.querySelector('.card-body');
                     if (body && body.children.length === 0) {
@@ -1893,8 +1925,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                         }
                     }
                     window.renderText(err.message, true);
-                }
-                window._currentOutputCard = null;
+                } });
             } else {
                 // No auto-execute: remove empty output card
                 outputCard.remove();
@@ -1950,12 +1981,15 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         const notebookChanged = () => !!ownerId
             && (!nm.getActiveNotebook() || nm.getActiveNotebook().id !== ownerId);
 
+        // Snapshot what was submitted: the composer's type and language may
+        // change while the language loads.
+        const cellType = currentCellType;
         const language = getCurrentLanguage();
         const km = window.kernelManager;
-        const sourceOnly = isSourceOnlyCell(code, currentCellType, language);
+        const sourceOnly = isSourceOnlyCell(code, cellType, language);
 
         // Markdown and source-only cells don't need a kernel
-        if (currentCellType === 'code' && !sourceOnly) {
+        if (cellType === 'code' && !sourceOnly) {
             if (!km || !km.isReady(language)) {
                 // Try to init on demand
                 try {
@@ -1985,13 +2019,13 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         window._cellCounter++;
         const cellId = window._cellCounter;
 
-        const inputCard = createInputCard(code, cellId, currentCellType, language);
-        const outputCard = createOutputCard(cellId, currentCellType);
+        const inputCard = createInputCard(code, cellId, cellType, language);
+        const outputCard = createOutputCard(cellId, cellType);
 
         const cell = {
             id: cellId,
             code: code,
-            type: currentCellType,
+            type: cellType,
             language: language,
             name: '',
             lastOutput: '',
@@ -2016,7 +2050,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             window.notebookVFS.setContext(window._cells.length - 1);
         }
 
-        if (currentCellType === 'markdown') {
+        if (cellType === 'markdown') {
             const body = outputCard.querySelector('.card-body');
             body.innerHTML = renderMarkdown(code);
 
@@ -2034,9 +2068,8 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             saveCellsToSession();
         } else {
             setStatus('app.status.running', undefined, 'running');
-            window._currentOutputCard = outputCard;
 
-            try {
+            await withOutputCard(outputCard, async () => { try {
                 await executeCode(code, language);
 
                 if (window.sessionManager) {
@@ -2052,11 +2085,9 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                     }
                 }
                 window.renderText(err && err.message ? err.message : String(err), true);
-            } finally {
-                // Run/Ready are restored by runCode()'s endRun(), which also
-                // runs when error rendering itself threw.
-                window._currentOutputCard = null;
-            }
+            } });
+            // Run/Ready are restored by runCode()'s endRun(), which also runs
+            // when error rendering itself threw.
 
             // Capture rendered text, plots, and handled errors before saving.
             // Android may close the WebView without another save on unload.
@@ -2072,8 +2103,12 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             saveCellsToSession();
         }
 
-        if (!notebookChanged()) getRepl().scrollTop = getRepl().scrollHeight;
-        input.focus();
+        if (notebookChanged()) return;
+        getRepl().scrollTop = getRepl().scrollHeight;
+        // Back to the box only if focus is still there (or was lost): someone
+        // who moved on to the cells or the header keeps their place.
+        const a = document.activeElement;
+        if (!a || a === document.body || a === input || a === runBtn) input.focus();
     }
 
     // ---- Auto-resize textarea ----

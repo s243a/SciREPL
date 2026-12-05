@@ -12,6 +12,14 @@
 //      the box with a notice. Checked again after a reload.
 //   4. Submit in A, switch to B while it runs: the cell and its output stay
 //      in A, B gets nothing. Checked again after a reload.
+//   5. An existing cell's Run, Shift+Enter or Run All Below while the
+//      composer run is busy: refused before the editor closes, so the draft
+//      stays editable. Auto-running imports and Run All Below wait their turn
+//      for the shared output card: every cell gets only its own output.
+//   6. Switch the composer to Markdown while the language loads: the Python
+//      submission still runs as Python.
+//   7. Completion does not pull focus back to the composer if the user moved
+//      on (or switched notebook); it does if focus was still there.
 import { chromium } from 'playwright';
 
 const TIMEOUT = 180_000;
@@ -108,6 +116,112 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         check('after the run finishes: the new draft is still in the box', (await value()) === 'race_b = 2', JSON.stringify(await value()));
         check('after the run finishes: the new draft was not run', !(await cellsHere()).includes('race_b = 2'));
 
+        // Cell helpers: by code, in the active notebook.
+        const cellOf = (code) => page.evaluate((c) => {
+            const cell = (window._cells || []).find((x) => x.code === c);
+            if (!cell) return null;
+            const out = cell.outputCard ? cell.outputCard.querySelector('.card-body')?.textContent || '' : '';
+            return { id: String(cell.id), type: cell.type, out: out.trim(), last: (cell.lastOutput || '').trim() };
+        }, code);
+        const editCell = async (code) => {
+            const c = await cellOf(code);
+            await page.locator(`#repl-wrapper .card-input[data-cell-id="${c.id}"] .cell-edit-btn`).evaluate((b) => b.click());
+            await page.waitForSelector(`#repl-wrapper .card-input[data-cell-id="${c.id}"] .cell-editor`, { timeout: 5000 });
+            return c.id;
+        };
+        const editorState = (id) => page.evaluate((cid) => {
+            const ed = document.querySelector(`#repl-wrapper .card-input[data-cell-id="${cid}"] .cell-editor`);
+            return ed ? { open: true, value: ed.value, focused: document.activeElement === ed } : { open: false };
+        }, id);
+
+        // --- 5: an existing cell's Run while the composer run is busy ---
+        await page.evaluate(() => { window.__gates.exec = true; });
+        await submit('print(1111)');
+        await waiting(1);
+        const editId = await editCell('race_a = 1');
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.type('print(2222)');
+        await page.keyboard.press('Shift+Enter');
+        let ed = await editorState(editId);
+        check('busy: Shift+Enter in a cell editor keeps the editor open with the draft',
+            ed.open && ed.value === 'print(2222)' && ed.focused, JSON.stringify(ed));
+        check('busy: the cell editor shows the wait notice', /wait/i.test(await notice()), await notice());
+        await page.locator(`#repl-wrapper .card-input[data-cell-id="${editId}"] .cell-run-btn`).click();
+        ed = await editorState(editId);
+        check('busy: the editor Run button keeps the editor open with the draft', ed.open && ed.value === 'print(2222)', JSON.stringify(ed));
+        await page.locator(`#repl-wrapper .card-input[data-cell-id="${editId}"] .cell-run-below-btn`).click();
+        ed = await editorState(editId);
+        check('busy: Run All Below keeps the editor open with the draft', ed.open && ed.value === 'print(2222)', JSON.stringify(ed));
+        check('busy: no second execution started', (await page.evaluate(() => window.__gates.waiting.length)) === 1);
+
+        // An import that runs its cells waits for the composer's run.
+        const imported = page.evaluate(() => window.importCells([{ code: 'print(3333)', type: 'code', language: 'python' }], { autoExecute: true }));
+        await page.waitForTimeout(400);
+        check('overlap: an auto-running import waits for the run in progress',
+            (await page.evaluate(() => window.__gates.waiting.length)) === 1);
+        await page.evaluate(() => window.__release());
+        await imported;
+        await ready();
+        let c1 = await cellOf('print(1111)'), c3 = await cellOf('print(3333)');
+        check('overlap: the composer cell has only its own output', c1 && c1.out === '1111', JSON.stringify(c1));
+        check('overlap: the imported cell has only its own output', c3 && c3.out === '3333', JSON.stringify(c3));
+        ed = await editorState(editId);
+        check('after the run: the cell editor still has the draft, and its Run works now', ed.open && ed.value === 'print(2222)');
+        await page.locator(`#repl-wrapper .card-input[data-cell-id="${editId}"] .cell-run-btn`).click();
+        await ready();
+        const c2 = await cellOf('print(2222)');
+        check('after the run: the edited cell ran with its own output', c2 && c2.out === '2222', JSON.stringify(c2));
+
+        // Run All Below (paused on its first cell) with an import alongside.
+        await page.evaluate(() => { window.__gates.exec = true; });
+        const belowId = await editCell('print(1111)');
+        await page.locator(`#repl-wrapper .card-input[data-cell-id="${belowId}"] .cell-run-below-btn`).click();
+        await waiting(1);
+        const imported2 = page.evaluate(() => window.importCells([{ code: 'print(4444)', type: 'code', language: 'python' }], { autoExecute: true }));
+        await page.waitForTimeout(300);
+        await page.evaluate(() => window.__release());
+        await imported2;
+        await ready();
+        await page.waitForTimeout(500);
+        await ready();
+        const outs = {};
+        for (const code of ['print(1111)', 'print(3333)', 'print(4444)']) outs[code] = (await cellOf(code))?.out;
+        check('Run All Below + import: every cell has only its own output',
+            outs['print(1111)'] === '1111' && outs['print(3333)'] === '3333' && outs['print(4444)'] === '4444', JSON.stringify(outs));
+
+        // --- 6: the composer's type changes while the language loads ---
+        await page.evaluate(() => { window.__gates.init = true; window.__gates.fakeNotReady = true; });
+        await submit('print(5151)');
+        await waiting(1);
+        await page.locator('#cell-type-toggle').click(); // Code -> Md
+        const toggled = await page.locator('#cell-type-toggle').textContent();
+        await page.evaluate(() => window.__release());
+        await ready();
+        const c5 = await cellOf('print(5151)');
+        check('type changed while loading: the submission still runs as Python code',
+            toggled === 'Md' && c5 && c5.type === 'code' && c5.out === '5151', JSON.stringify({ toggled, c5 }));
+        await page.locator('#cell-type-toggle').click(); // back to Code
+
+        // --- 7: completion does not pull focus back to the composer ---
+        await page.evaluate(() => { window.__gates.exec = true; });
+        await submit('print(6161)');
+        await waiting(1);
+        await page.locator('#menu-btn').focus();
+        await page.evaluate(() => window.__release());
+        await ready();
+        await page.waitForTimeout(200);
+        check('focus moved on during the run: it stays where the user put it',
+            await page.evaluate(() => document.activeElement?.id === 'menu-btn'),
+            await page.evaluate(() => document.activeElement?.id || document.activeElement?.className));
+        await page.evaluate(() => { window.__gates.exec = true; });
+        await submit('print(6262)');
+        await waiting(1);
+        await page.evaluate(() => window.__release());
+        await ready();
+        await page.waitForTimeout(200);
+        check('focus left in the composer: it is still there after the run',
+            await page.evaluate(() => document.activeElement?.id === 'code-input'));
+
         // --- 3: switch notebook while the language loads ---
         const nbA = await page.evaluate(() => window.notebookManager.getActiveNotebook().id);
         const nbB = await page.evaluate(() => window.notebookManager.createNotebook({ name: 'Race B' }).id);
@@ -142,11 +256,15 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
         await submit('print(4242)');
         await waiting(1);
         await page.evaluate((id) => window.notebookManager.switchTo(id), nbB);
+        await page.evaluate(() => document.activeElement?.blur());
         await page.evaluate(() => window.__release());
         await ready();
         b = await nbCells(nbB); a = await nbCells(nbA);
         check('switch while running: no cell or output in notebook B',
             !b.codes.includes('print(4242)') && b.dom === 0 && !b.has4242, JSON.stringify(b));
+        check('switch while running: completion does not pull focus to the composer',
+            await page.evaluate(() => document.activeElement?.id !== 'code-input'),
+            await page.evaluate(() => document.activeElement?.id || document.activeElement?.className));
         check('switch while running: the cell and its output stay in notebook A',
             a.codes.includes('print(4242)') && a.outputs.some((o) => o.includes('4242')), JSON.stringify(a));
 
