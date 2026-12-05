@@ -659,4 +659,5 @@
     window.SciRoving = { group: rovingGroup, list: arrowList, visible: (el) => visible(el) };
     window.SciSections = { add: addSection };
     window.SciActions = { open: openActionsMenu, close: closeActionsMenu, isKey: isActionsKey };
+    window.SciAnnounce = announce;
 })();

@@ -162,6 +162,9 @@ jobs:
       - name: Arrow keys between cells, notebooks and menu items
         run: npm run test:keyboard-arrows
 
+      - name: Composer keeps drafts and notebooks apart when runs overlap
+        run: npm run test:composer-races
+
       - name: Short-landscape composer collapse
         run: npm run test:landscape-composer
 
