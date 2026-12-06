@@ -651,6 +651,7 @@
     "notebookManager.closeWarning.body": "SciREPL খোলা ওয়ার্কবুকগুলো স্বয়ংক্রিয়ভাবে সংরক্ষণ করে, কিন্তু “{name}” বন্ধ করলে সেটি এই অ্যাপ থেকে সরিয়ে দেওয়া হয়। ফাইল হিসেবে একটি কপি রাখতে চাইলে প্রথমে সেটি এক্সপোর্ট করুন।",
     "notebookManager.closeWarning.dontShowAgain": "এই ব্যাখ্যাটি আর দেখাবেন না",
     "notebookVfs.cellNameTitle": "সেলের নাম: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ প্রত্যাখ্যাত: এই সেলটি যে নোটবুকে চলছে আপনি সেখান থেকে সরে গেছেন। ফিরে গিয়ে আবার চালান।",
     "runtime.pythonDownloading": "Python রানটাইম ডাউনলোড হচ্ছে…",
     "runtime.pyodideCdnFailed": "CDN থেকে Pyodide লোড করতে ব্যর্থ",
     "runtime.pythonInitializing": "Pyodide + NumPy + SymPy শুরু হচ্ছে…",

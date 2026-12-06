@@ -659,6 +659,7 @@
     "notebookManager.closeWarning.body": "SciREPL menyimpan buku kerja yang terbuka secara otomatis, tetapi menutup “{name}” akan menghapusnya dari aplikasi ini. Ekspor terlebih dahulu jika Anda ingin menyimpan salinannya sebagai berkas.",
     "notebookManager.closeWarning.dontShowAgain": "Jangan tampilkan penjelasan ini lagi",
     "notebookVfs.cellNameTitle": "Nama sel: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ ditolak: Anda berpindah dari notebook tempat sel ini berjalan. Kembali ke notebook itu dan jalankan lagi.",
     "runtime.pythonDownloading": "Mengunduh runtime Python…",
     "runtime.pyodideCdnFailed": "Gagal memuat Pyodide dari CDN",
     "runtime.pythonInitializing": "Menginisialisasi Pyodide + NumPy + SymPy…",

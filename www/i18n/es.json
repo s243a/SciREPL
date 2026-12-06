@@ -660,6 +660,7 @@
     "notebookManager.closeWarning.body": "SciREPL guarda automáticamente los libros de trabajo abiertos, pero al cerrar “{name}” se elimina de esta aplicación. Expórtalo primero si quieres conservar una copia como archivo.",
     "notebookManager.closeWarning.dontShowAgain": "No volver a mostrar esta explicación",
     "notebookVfs.cellNameTitle": "Nombre de la celda: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ rechazado: saliste del cuaderno en el que se ejecuta esta celda. Vuelve a él y ejecútala de nuevo.",
     "runtime.pythonDownloading": "Descargando el entorno de ejecución de Python…",
     "runtime.pyodideCdnFailed": "No se pudo cargar Pyodide desde CDN",
     "runtime.pythonInitializing": "Inicializando Pyodide + NumPy + SymPy…",

@@ -651,6 +651,7 @@
     "notebookManager.closeWarning.body": "SciREPL은 열려 있는 워크북을 자동으로 저장하지만 “{name}”을(를) 닫으면 이 앱에서 제거됩니다. 파일 사본을 보관하려면 먼저 내보내세요.",
     "notebookManager.closeWarning.dontShowAgain": "이 설명을 다시 표시하지 않음",
     "notebookVfs.cellNameTitle": "셀 이름: {name}",
+    "notebookVfs.runNotebookInactive": "/nb/ 거부됨: 이 셀이 실행 중인 노트북에서 다른 노트북으로 전환했습니다. 다시 돌아가서 다시 실행하세요.",
     "runtime.pythonDownloading": "Python 런타임 다운로드 중…",
     "runtime.pyodideCdnFailed": "CDN에서 Pyodide 로드 실패",
     "runtime.pythonInitializing": "Pyodide + NumPy + SymPy 초기화 중…",
