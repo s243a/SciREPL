@@ -250,80 +250,70 @@ class PrologKernel {
         const nbvfs = window.notebookVFS;
         if (!nbvfs || !this._swipl) return;
         const FS = this._swipl.FS;
-        const cells = window._cells || [];
-        if (cells.length === 0) return;
 
-        // Ensure /nb exists
+        // A fresh mirror for every run: nothing from another notebook or an
+        // older cell layout may stay readable (or be copied back).
+        this._nbExport = null;
+        this._removeFsTree(FS, '/nb');
+        const entries = nbvfs.exportForMirror ? nbvfs.exportForMirror() : [];
+        this._nbExport = entries;
+        if (entries.length === 0) return;
+
         try { FS.mkdir('/nb'); } catch (_) { /* exists */ }
-
-        const props = ['.code', '.output', '.language', '.type', '.name'];
-
-        for (let i = 0; i < cells.length; i++) {
-            const label = 'In[' + (i + 1) + ']';
-            const cellDir = '/nb/' + label;
-            try { FS.mkdir(cellDir); } catch (_) { /* exists */ }
-
-            for (const prop of props) {
-                const value = nbvfs._getCellProperty(i, prop);
-                if (value !== null) {
-                    try {
-                        FS.writeFile(cellDir + '/' + prop, value);
-                    } catch (_) { /* skip */ }
-                }
-            }
-
-            // Named alias
-            if (cells[i].name) {
-                const namedDir = '/nb/' + cells[i].name;
-                try { FS.mkdir(namedDir); } catch (_) { /* exists */ }
-                for (const prop of props) {
-                    const value = nbvfs._getCellProperty(i, prop);
+        for (const entry of entries) {
+            for (const dir of entry.dirs) {
+                try { FS.mkdir(dir); } catch (_) { /* exists */ }
+                for (const [prop, value] of Object.entries(entry.values)) {
                     if (value !== null) {
-                        try {
-                            FS.writeFile(namedDir + '/' + prop, value);
-                        } catch (_) { /* skip */ }
+                        try { FS.writeFile(dir + '/' + prop, value); } catch (_) { /* skip */ }
                     }
                 }
             }
         }
     }
 
+    /** Remove a file or directory tree from the Emscripten FS (absent is fine). */
+    _removeFsTree(FS, path) {
+        let st;
+        try { st = FS.stat(path); } catch (_) { return; }
+        if (FS.isDir(st.mode)) {
+            for (const name of FS.readdir(path)) {
+                if (name !== '.' && name !== '..') this._removeFsTree(FS, path + '/' + name);
+            }
+            FS.rmdir(path);
+        } else {
+            FS.unlink(path);
+        }
+    }
+
     /**
-     * Sync NotebookVFS properties from Emscripten FS back to NotebookVFS.
-     * Detects files modified by Prolog under /nb/In[N]/ and writes back.
+     * Copy Prolog's changes to the /nb/ mirror back to the cells exported
+     * for this run (see NotebookVFS.exportForMirror): only files that differ
+     * from the export, applied to the same cell objects.
      */
     _syncNbFromProlog() {
         const nbvfs = window.notebookVFS;
-        if (!nbvfs || !this._swipl) return;
-        // The copy-back matches cells by position in the active notebook.
-        // If the user switched notebooks during the run, that is another
-        // notebook: skip it and say so (NotebookVFS run pinning).
+        const entries = this._nbExport;
+        this._nbExport = null;
+        if (!nbvfs || !this._swipl || !entries || entries.length === 0) return;
+        // If the user switched notebooks during the run, skip the copy-back
+        // and say so (NotebookVFS run pinning).
         if (nbvfs.runNotebookActive && !nbvfs.runNotebookActive()) {
             if (window.renderText) window.renderText(nbvfs.runNotebookInactiveMessage(), true);
             return;
         }
         const FS = this._swipl.FS;
-        const cells = window._cells || [];
-        if (cells.length === 0) return;
 
-        const writableProps = ['.code', '.language', '.type', '.name'];
-
-        for (let i = 0; i < cells.length; i++) {
-            // Check both In[N] and named cell directories
-            const dirs = ['/nb/In[' + (i + 1) + ']'];
-            if (cells[i].name) dirs.push('/nb/' + cells[i].name);
-
-            for (const cellDir of dirs) {
-                for (const prop of writableProps) {
+        for (const entry of entries) {
+            for (const dir of entry.dirs) {
+                for (const prop of ['.code', '.language', '.type', '.name']) {
+                    let value;
                     try {
-                        const data = FS.readFile(cellDir + '/' + prop, { encoding: 'utf8' });
-                        const oldValue = nbvfs._getCellProperty(i, prop) || '';
-                        if (data !== oldValue) {
-                            nbvfs._setCellProperty(i, prop, data);
-                        }
+                        value = FS.readFile(dir + '/' + prop, { encoding: 'utf8' });
                     } catch (e) {
-                        // File doesn't exist — skip
+                        continue; // removed or unreadable: not a change to apply
                     }
+                    nbvfs.applyMirrorChange(entry, prop, value);
                 }
             }
         }

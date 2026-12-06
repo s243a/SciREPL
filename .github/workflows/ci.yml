@@ -165,6 +165,9 @@ jobs:
       - name: Composer keeps drafts and notebooks apart when runs overlap
         run: npm run test:composer-races
 
+      - name: R and Prolog /nb/ mirrors stay with their notebook and cells
+        run: npm run test:nb-mirror
+
       - name: Short-landscape composer collapse
         run: npm run test:landscape-composer
 

@@ -394,6 +394,54 @@ class NotebookVFS {
         }
     }
 
+    // ── Kernel mirrors (R, Prolog) ──────────────────────────────
+    //
+    // R and Prolog cannot call into NotebookVFS while their code runs, so
+    // before a run they get a copy of /nb/ as files, and after it the
+    // changed files are copied back. The copy is made fresh for every run
+    // (the kernel wipes its /nb/ first), so files from another notebook or an
+    // older layout cannot carry over. The copy-back compares each file with
+    // what was exported and applies only real changes, to the exported cell
+    // objects: reordering or adding cells during the run cannot move code
+    // between cells.
+
+    /**
+     * Export the run's notebook for a kernel mirror.
+     * @returns {Array<{cell: object, dirs: string[], values: object}>}
+     */
+    exportForMirror() {
+        this._checkRun();
+        const props = ['.code', '.output', '.language', '.type', '.name'];
+        return this._getCells().map((cell, i) => {
+            const values = {};
+            for (const prop of props) values[prop] = this._getCellProperty(i, prop);
+            const dirs = ['/nb/In[' + (i + 1) + ']'];
+            if (cell.name) dirs.push('/nb/' + cell.name);
+            return { cell, dirs, values };
+        });
+    }
+
+    /**
+     * Apply one mirrored file back, if it really changed since the export.
+     * @returns {boolean} true if the cell was changed
+     */
+    applyMirrorChange(entry, prop, value) {
+        if (!['.code', '.language', '.type', '.name'].includes(prop)) return false;
+        const exported = entry.values[prop];
+        if (value === (exported === null || exported === undefined ? '' : exported)) return false;
+        this._checkRun();
+        const index = this._getCells().indexOf(entry.cell);
+        if (index < 0) {
+            console.warn('[NotebookVFS] Cell removed during the run; change not applied:', prop);
+            return false;
+        }
+        const ok = this._setCellProperty(index, prop, value);
+        // Another alias of the same cell still holds the exported value;
+        // it must not undo this change.
+        if (ok) entry.values[prop] = value;
+        return ok;
+    }
+
     // ── Cell creation / deletion ─────────────────────────────────
 
     /**

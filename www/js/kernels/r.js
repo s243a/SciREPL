@@ -366,39 +366,42 @@ class RKernel {
         const nbvfs = window.notebookVFS;
         if (!nbvfs) return;
 
-        const cells = window._cells || [];
-        if (cells.length === 0) return;
+        // A fresh mirror for every run: nothing from another notebook or an
+        // older cell layout may stay readable (or be copied back).
+        this._nbExport = null;
+        await this._removeWebRTree('/nb');
+        const entries = nbvfs.exportForMirror ? nbvfs.exportForMirror() : [];
+        this._nbExport = entries;
+        if (entries.length === 0) return;
 
-        // Ensure /nb directory exists
         await this._mkdirSafe('/nb');
-
-        const props = ['.code', '.output', '.language', '.type', '.name'];
-
-        for (let i = 0; i < cells.length; i++) {
-            const label = 'In[' + (i + 1) + ']';
-            const cellDir = '/nb/' + label;
-            await this._mkdirSafe(cellDir);
-
-            for (const prop of props) {
-                const value = nbvfs._getCellProperty(i, prop);
-                if (value !== null) {
-                    const data = new TextEncoder().encode(value);
-                    await this._webr.FS.writeFile(cellDir + '/' + prop, data);
-                }
-            }
-
-            // Also create named alias directory if cell has a name
-            if (cells[i].name) {
-                const namedDir = '/nb/' + cells[i].name;
-                await this._mkdirSafe(namedDir);
-                for (const prop of props) {
-                    const value = nbvfs._getCellProperty(i, prop);
+        for (const entry of entries) {
+            for (const dir of entry.dirs) {
+                await this._mkdirSafe(dir);
+                for (const [prop, value] of Object.entries(entry.values)) {
                     if (value !== null) {
-                        const data = new TextEncoder().encode(value);
-                        await this._webr.FS.writeFile(namedDir + '/' + prop, data);
+                        await this._webr.FS.writeFile(dir + '/' + prop, new TextEncoder().encode(value));
                     }
                 }
             }
+        }
+    }
+
+    /** Remove a file or directory tree from webR's FS (absent is fine). */
+    async _removeWebRTree(path) {
+        let node;
+        try {
+            node = await this._webr.FS.lookupPath(path);
+        } catch (e) {
+            return; // does not exist
+        }
+        if (node && node.isFolder) {
+            for (const name of Object.keys(node.contents || {})) {
+                await this._removeWebRTree(path + '/' + name);
+            }
+            await this._webr.FS.rmdir(path);
+        } else {
+            await this._webr.FS.unlink(path);
         }
     }
 
@@ -470,35 +473,27 @@ class RKernel {
      */
     async _syncNbFromWebR() {
         const nbvfs = window.notebookVFS;
-        if (!nbvfs) return;
-        // The copy-back matches cells by position in the active notebook.
-        // If the user switched notebooks during the run, that is another
-        // notebook: skip it and say so (NotebookVFS run pinning).
+        const entries = this._nbExport;
+        this._nbExport = null;
+        if (!nbvfs || !entries || entries.length === 0) return;
+        // The copy-back goes to the exported cells of the run's notebook.
+        // If the user switched notebooks during the run, skip it and say so
+        // (NotebookVFS run pinning).
         if (nbvfs.runNotebookActive && !nbvfs.runNotebookActive()) {
             if (window.renderText) window.renderText(nbvfs.runNotebookInactiveMessage(), true);
             return;
         }
 
-        const cells = window._cells || [];
-        if (cells.length === 0) return;
-
-        const writableProps = ['.code', '.language', '.type', '.name'];
-
-        for (let i = 0; i < cells.length; i++) {
-            const label = 'In[' + (i + 1) + ']';
-            const cellDir = '/nb/' + label;
-
-            for (const prop of writableProps) {
-                const filePath = cellDir + '/' + prop;
-                try {
-                    const data = await this._webr.FS.readFile(filePath);
-                    const newValue = new TextDecoder().decode(data);
-                    const oldValue = nbvfs._getCellProperty(i, prop) || '';
-                    if (newValue !== oldValue) {
-                        nbvfs._setCellProperty(i, prop, newValue);
+        for (const entry of entries) {
+            for (const dir of entry.dirs) {
+                for (const prop of ['.code', '.language', '.type', '.name']) {
+                    let value;
+                    try {
+                        value = new TextDecoder().decode(await this._webr.FS.readFile(dir + '/' + prop));
+                    } catch (e) {
+                        continue; // removed or unreadable: not a change to apply
                     }
-                } catch (e) {
-                    // File doesn't exist or can't be read — skip
+                    nbvfs.applyMirrorChange(entry, prop, value);
                 }
             }
         }
