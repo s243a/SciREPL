@@ -422,24 +422,32 @@ class NotebookVFS {
     }
 
     /**
-     * Apply one mirrored file back, if it really changed since the export.
+     * Apply one property of a mirrored cell back, if it really changed since
+     * the export. `values` holds what the kernel left in each of the cell's
+     * mirrored folders (In[N] and, for a named cell, its alias); every one is
+     * compared with the export, so an unchanged copy never undoes an edit
+     * made through the other. If the copies were changed to different
+     * values, nothing is applied.
      * @returns {boolean} true if the cell was changed
      */
-    applyMirrorChange(entry, prop, value) {
+    applyMirrorChange(entry, prop, values) {
         if (!['.code', '.language', '.type', '.name'].includes(prop)) return false;
         const exported = entry.values[prop];
-        if (value === (exported === null || exported === undefined ? '' : exported)) return false;
+        const base = exported === null || exported === undefined ? '' : exported;
+        const changed = [...new Set((Array.isArray(values) ? values : [values])
+            .filter((v) => typeof v === 'string' && v !== base))];
+        if (changed.length === 0) return false;
+        if (changed.length > 1) {
+            console.warn('[NotebookVFS] A cell was changed to different values through In[N] and its name; change not applied:', prop);
+            return false;
+        }
         this._checkRun();
         const index = this._getCells().indexOf(entry.cell);
         if (index < 0) {
             console.warn('[NotebookVFS] Cell removed during the run; change not applied:', prop);
             return false;
         }
-        const ok = this._setCellProperty(index, prop, value);
-        // Another alias of the same cell still holds the exported value;
-        // it must not undo this change.
-        if (ok) entry.values[prop] = value;
-        return ok;
+        return this._setCellProperty(index, prop, changed[0]);
     }
 
     // ── Cell creation / deletion ─────────────────────────────────

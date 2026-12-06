@@ -305,16 +305,18 @@ class PrologKernel {
         const FS = this._swipl.FS;
 
         for (const entry of entries) {
-            for (const dir of entry.dirs) {
-                for (const prop of ['.code', '.language', '.type', '.name']) {
-                    let value;
+            for (const prop of ['.code', '.language', '.type', '.name']) {
+                // Read every mirrored copy (In[N] and the name) before
+                // deciding, so an unchanged copy cannot undo an edit.
+                const values = [];
+                for (const dir of entry.dirs) {
                     try {
-                        value = FS.readFile(dir + '/' + prop, { encoding: 'utf8' });
+                        values.push(FS.readFile(dir + '/' + prop, { encoding: 'utf8' }));
                     } catch (e) {
-                        continue; // removed or unreadable: not a change to apply
+                        // removed or unreadable: not a change to apply
                     }
-                    nbvfs.applyMirrorChange(entry, prop, value);
                 }
+                nbvfs.applyMirrorChange(entry, prop, values);
             }
         }
     }

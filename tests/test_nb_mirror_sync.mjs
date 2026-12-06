@@ -15,6 +15,9 @@
 //   3. A real kernel write to In[1] before the reorder lands on the cell that
 //      was In[1] at export; a write through a named alias lands too, and the
 //      unchanged In[N] copy does not undo it.
+//   4. A write to a named cell through In[N] alone is kept: the unchanged
+//      named copy does not undo it. The same edit through both copies is
+//      applied; two different edits are refused and the cell is unchanged.
 
 import { chromium } from 'playwright';
 
@@ -208,6 +211,25 @@ const APP_URL = process.env.SCIREPL_TEST_BASE || 'http://localhost:8085/';
                 JSON.stringify(edited) === JSON.stringify([
                     { code: `${lang}_x_edited`, name: '' }, { code: `${lang}_y_edited`, name: `${lang}_ynamed` }]),
                 JSON.stringify(edited));
+
+            // --- 4: named cell edited through In[N]; the alias is unchanged ---
+            const nbN = await makeNotebook(`${L} N`, [{ code: `${lang}_n`, lang, name: `${lang}_nnamed` }]);
+            const named = async (writes) => {
+                await page.evaluate((l) => { window._cells[0].code = `${l}_n`; }, lang); // reset between cases
+                const p = run(lang, true);
+                await page.waitForFunction(() => typeof window.__resume === 'function');
+                await page.evaluate(([l, ws]) => { for (const [path, v] of ws) window.__mirror[l].write(path, v); }, [lang, writes]);
+                await page.evaluate(() => { const r = window.__resume; window.__resume = null; r(); });
+                await p;
+                return (await codesIn(nbN))[0];
+            };
+            let got = await named([['/nb/In[1]/.code', `${lang}_n_via_index`]]);
+            check(`${L}: an edit to a named cell through In[1] is not undone by its unchanged alias`,
+                got === `${lang}_n_via_index`, got);
+            got = await named([['/nb/In[1]/.code', `${lang}_n_both`], [`/nb/${lang}_nnamed/.code`, `${lang}_n_both`]]);
+            check(`${L}: the same edit through In[1] and the alias is applied`, got === `${lang}_n_both`, got);
+            got = await named([['/nb/In[1]/.code', `${lang}_n_one`], [`/nb/${lang}_nnamed/.code`, `${lang}_n_two`]]);
+            check(`${L}: different edits through In[1] and the alias are refused`, got === `${lang}_n`, got);
         }
     } catch (e) {
         check('test ran to completion', false, e.message);

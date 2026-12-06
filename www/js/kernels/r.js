@@ -485,16 +485,18 @@ class RKernel {
         }
 
         for (const entry of entries) {
-            for (const dir of entry.dirs) {
-                for (const prop of ['.code', '.language', '.type', '.name']) {
-                    let value;
+            for (const prop of ['.code', '.language', '.type', '.name']) {
+                // Read every mirrored copy (In[N] and the name) before
+                // deciding, so an unchanged copy cannot undo an edit.
+                const values = [];
+                for (const dir of entry.dirs) {
                     try {
-                        value = new TextDecoder().decode(await this._webr.FS.readFile(dir + '/' + prop));
+                        values.push(new TextDecoder().decode(await this._webr.FS.readFile(dir + '/' + prop)));
                     } catch (e) {
-                        continue; // removed or unreadable: not a change to apply
+                        // removed or unreadable: not a change to apply
                     }
-                    nbvfs.applyMirrorChange(entry, prop, value);
                 }
+                nbvfs.applyMirrorChange(entry, prop, values);
             }
         }
     }
