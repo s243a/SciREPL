@@ -105,6 +105,23 @@ Reading `.output` returns the text/string form by default. Future extensions cou
 
 Writing to `.code` updates the cell in the notebook but does **not** auto-execute. The user or a script must explicitly run the cell.
 
+#### Writing to a cell that is open for editing
+
+This describes what SciREPL 1.5.0 does now. It is not a settled design and may
+change, so do not rely on it.
+
+- If code (R, Python, Bash and so on) writes `.code` to a cell whose editor is
+  open, the change is made, but the open editor does not show it.
+- Auto-save runs every 30 seconds and copies the open editor's text back into
+  its cell, even if nothing was typed. The write is then lost, with no message.
+  Running the cell from its editor, or closing or reloading the app, does the
+  same.
+- For a write to last, close the target cell's editor before running the code
+  that makes it.
+
+Still to decide: whether an open editor should keep its text, take the new
+code, or ask when both have changed.
+
 ### Creating and deleting cells
 
 ```bash
