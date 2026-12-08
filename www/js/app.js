@@ -1701,6 +1701,30 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
 
     // ---- Auto-save: beforeunload + periodic timer ----
 
+    // Copy the text of every open cell editor into the cell it belongs to.
+    // An editor stays open in its hidden notebook after a switch, and cell IDs
+    // restart in every notebook, so the cell is found by its card: an ID
+    // lookup in window._cells overwrote the other notebook's cell.
+    // Returns true if any cell changed.
+    function commitOpenEditors() {
+        const nm = window.notebookManager;
+        const cells = [...(window._cells || [])];
+        for (const nb of (nm ? nm.getNotebooks() : [])) {
+            if (!nb.isActive) cells.push(...(nb.cells || []));
+        }
+        let changed = false;
+        for (const editor of document.querySelectorAll('.cell-editor')) {
+            const card = editor.closest('.card-input');
+            const cell = card && cells.find(c => c.inputCard === card);
+            const code = editor.value.trim();
+            if (cell && code !== cell.code) {
+                cell.code = code;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     window.addEventListener('beforeunload', () => {
         if (window._clearingSession) return; // Skip save during Clear History
         // Save main input draft
@@ -1712,30 +1736,15 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             }
         } catch (e) { /* sessionStorage unavailable */ }
 
-        // Commit any in-progress cell edit
-        const editor = document.querySelector('.cell-editor');
-        if (editor) {
-            const card = editor.closest('.card-input');
-            const cellId = card ? parseInt(card.dataset.cellId) : -1;
-            const cell = (window._cells || []).find(c => c.id === cellId);
-            if (cell) cell.code = editor.value.trim();
-        }
+        // Commit any in-progress cell edits
+        commitOpenEditors();
 
         saveCellsToSession();
     });
 
     // Periodic auto-save every 30 seconds (commits in-progress cell edits)
     setInterval(() => {
-        const editor = document.querySelector('.cell-editor');
-        if (editor) {
-            const card = editor.closest('.card-input');
-            const cellId = card ? parseInt(card.dataset.cellId) : -1;
-            const cell = (window._cells || []).find(c => c.id === cellId);
-            if (cell && editor.value.trim() !== cell.code) {
-                cell.code = editor.value.trim();
-                saveCellsToSession();
-            }
-        }
+        if (commitOpenEditors()) saveCellsToSession();
     }, 30000);
 
     // ---- Save cells to session ----

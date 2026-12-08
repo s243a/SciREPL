@@ -308,6 +308,79 @@ const URL = `http://localhost:${PORT}/`;
         testLog('Legacy single-notebook restore renders the saved output', legacyRestore.cellFound
             && /restore_marker_42/.test(legacyRestore.rendered || ''), JSON.stringify(legacyRestore));
 
+        // ── Test: an open editor is saved to its own notebook only ──
+        // Cell IDs restart in every notebook and an editor stays open after a
+        // switch, so an ID lookup overwrote the other notebook's cell.
+
+        console.log('11. Testing open editors across notebooks...');
+
+        // Keep the 30 s auto-save callback so the test need not wait for it.
+        await context.addInitScript(() => {
+            const original = window.setInterval;
+            window.setInterval = function (fn, ms, ...rest) {
+                if (ms === 30000) (window.__thirtySecondTimers ||= []).push(fn);
+                return original.call(this, fn, ms, ...rest);
+            };
+        });
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true, { timeout: TIMEOUT });
+        const openNotebook = (name) => page.evaluate((n) =>
+            window.notebookManager.switchTo(window.notebookManager.getNotebooks().find((nb) => nb.name === n).id), name);
+        const makeNotebook = async (name, code) => {
+            await page.evaluate((n) => { window.notebookManager.createNotebook({ name: n }); }, name);
+            await openNotebook(name);
+            await page.fill('#code-input', code);
+            await page.click('#run-btn');
+            await page.waitForFunction((c) => window._cells.some((x) => x.code === c)
+                && !document.getElementById('run-btn').disabled, code, { timeout: TIMEOUT });
+        };
+        const editorCodes = () => page.evaluate(() => Object.fromEntries(window.notebookManager.getNotebooks()
+            .filter((nb) => nb.name.startsWith('Editor '))
+            .map((nb) => [nb.name, (nb.isActive ? window._cells : nb.cells).map((c) => c.id + ':' + c.code).join('|')])));
+        const same = (got, a, b) => got['Editor A'] === '1:' + a && got['Editor B'] === '1:' + b;
+
+        await makeNotebook('Editor A', 'print("a1")');
+        await makeNotebook('Editor B', 'print("b1")');
+        await openNotebook('Editor A');
+        await page.locator('.cell-edit-btn:visible').first().click();
+        await page.locator('.cell-editor:visible').fill('print("a2")');
+        await openNotebook('Editor B');
+        const timers = await page.evaluate(() => {
+            (window.__thirtySecondTimers || []).forEach((fn) => fn());
+            return (window.__thirtySecondTimers || []).length;
+        });
+        let codes = await editorCodes();
+        testLog('Auto-save after a switch: the draft goes to its own notebook, the open one is unchanged',
+            timers > 0 && same(codes, 'print("a2")', 'print("b1")'), JSON.stringify({ timers, codes }));
+
+        // A forgotten editor in A must not keep B's draft from being saved.
+        await page.locator('.cell-edit-btn:visible').first().click();
+        await page.locator('.cell-editor:visible').fill('print("b2")');
+        await page.evaluate(() => window.__thirtySecondTimers.forEach((fn) => fn()));
+        codes = await editorCodes();
+        testLog('Auto-save with an editor open in both notebooks saves each draft to its own cell',
+            same(codes, 'print("a2")', 'print("b2")'), JSON.stringify(codes));
+
+        await page.locator('.cell-editor:visible').fill('print("b3")');
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true
+            && window.notebookManager.getNotebooks().some((nb) => nb.name === 'Editor B'), { timeout: TIMEOUT });
+        codes = await editorCodes();
+        testLog('Reload with both editors open keeps each draft in its own notebook',
+            same(codes, 'print("a2")', 'print("b3")'), JSON.stringify(codes));
+
+        // The notebooks restored from storage behave the same.
+        await openNotebook('Editor A');
+        await page.locator('.cell-edit-btn:visible').first().click();
+        await page.locator('.cell-editor:visible').fill('print("a4")');
+        await openNotebook('Editor B');
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true
+            && window.notebookManager.getNotebooks().some((nb) => nb.name === 'Editor B'), { timeout: TIMEOUT });
+        codes = await editorCodes();
+        testLog('Reload after a switch (restored notebooks): only the edited notebook changes',
+            same(codes, 'print("a4")', 'print("b3")'), JSON.stringify(codes));
+
         // --- Summary ---
         console.log('\n' + '='.repeat(50));
         const passCount = results.filter(r => r.passed).length;
