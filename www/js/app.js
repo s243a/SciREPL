@@ -779,11 +779,7 @@
 
         // Cancel and Escape discard the draft and show the cell's code as it
         // is now, which may be newer than when the editor was opened.
-        const cancelEdit = () => {
-            const hadDraft = !!cell && cell.draft !== undefined;
-            exitEditMode(inputCard, cellId, '', false);
-            if (hadDraft) saveCellsToSession();
-        };
+        const cancelEdit = () => exitEditMode(inputCard, cellId, '', false);
 
         actions.querySelector('.cell-run-btn').addEventListener('click', () => {
             if (busy(false)) return;
@@ -823,7 +819,8 @@
      * Close a cell's editor. `code` is the text being run, and the draft's type
      * and language are applied with it. When it is empty (Cancel, Escape, or
      * Run with nothing in the editor) the whole draft is dropped and the cell
-     * keeps and shows its current code, type and language.
+     * keeps and shows its current code, type and language; the stored copy of
+     * the draft is dropped too, so that it cannot come back.
      */
     function exitEditMode(inputCard, cellId, code, shouldRun) {
         inputCard.classList.remove('editing');
@@ -848,7 +845,11 @@
         if (cellType === 'markdown') pre.className = 'md-source';
         const language = cell ? cell.language : (inputCard.dataset.language || 'python');
         const shown = code || (cell && cell.code) || '';
-        if (cell) cell.draft = undefined;
+        if (cell && cell.draft !== undefined) {
+            cell.draft = undefined;
+            draftsUnsaved = true; // until a save without it succeeds
+        }
+        inputCard.querySelector('.cell-draft-unsaved')?.remove();
         setPreHighlighted(pre, shown, language, cellType === 'markdown');
         const hadFocus = !!textarea && textarea === document.activeElement;
         if (textarea) textarea.replaceWith(pre);
@@ -867,6 +868,8 @@
 
         if (shouldRun && code) {
             reRunCell(cellId, code);
+        } else if (!code && draftsUnsaved) {
+            saveDrafts();
         }
     }
 
@@ -1809,14 +1812,13 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
     // cell.code, and Cancel or Escape discards it. An editor stays open in
     // its hidden notebook after a switch, and cell IDs restart in every
     // notebook, so the cell is found by its card, not by ID.
-    // Returns true if any draft changed.
+    // Sets draftsUnsaved if any draft changed.
     function collectEditorDrafts() {
         const nm = window.notebookManager;
         const cells = [...(window._cells || [])];
         for (const nb of (nm ? nm.getNotebooks() : [])) {
             if (!nb.isActive) cells.push(...(nb.cells || []));
         }
-        let changed = false;
         for (const editor of document.querySelectorAll('.cell-editor')) {
             const card = editor.closest('.card-input');
             const cell = card && cells.find(c => c.inputCard === card);
@@ -1824,10 +1826,51 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             const draft = editorDraft(editor);
             if (JSON.stringify(draft) !== JSON.stringify(cell.draft)) {
                 cell.draft = draft;
-                changed = true;
+                draftsUnsaved = true;
             }
         }
-        return changed;
+    }
+
+    // True from any draft change until a session save that includes it
+    // succeeds, so a failed save is retried on every auto-save tick.
+    let draftsUnsaved = false;
+    let draftSaveFailures = 0; // in a row, on auto-save ticks
+
+    function saveDrafts() {
+        try {
+            saveCellsToSession(); // clears draftsUnsaved when it succeeds
+        } catch (e) {
+            console.error('Failed to save cell drafts:', e);
+        }
+    }
+
+    function autoSaveDrafts() {
+        collectEditorDrafts();
+        if (draftsUnsaved) saveDrafts();
+        draftSaveFailures = draftsUnsaved ? draftSaveFailures + 1 : 0;
+        showDraftSaveState();
+    }
+
+    // When saving keeps failing, every editor with a draft says so until a
+    // save succeeds; it is announced once.
+    function showDraftSaveState() {
+        const failing = draftSaveFailures >= 2;
+        let drafts = 0;
+        for (const editor of document.querySelectorAll('.cell-editor')) {
+            const card = editor.closest('.card-input');
+            const note = card.querySelector('.cell-draft-unsaved');
+            const show = failing && editorIsDirty(editor);
+            if (show) drafts++;
+            if (show && !note) {
+                const el = document.createElement('div');
+                el.className = 'cell-draft-unsaved';
+                setUiText(el, 'app.notices.draftNotSaved');
+                editor.after(el);
+            } else if (!show && note) {
+                note.remove();
+            }
+        }
+        if (drafts && draftSaveFailures === 2) notify('app.notices.draftNotSaved');
     }
 
     window.addEventListener('beforeunload', () => {
@@ -1848,16 +1891,15 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
     });
 
     // Periodic auto-save every 30 seconds (keeps in-progress cell edits as drafts)
-    setInterval(() => {
-        if (collectEditorDrafts()) saveCellsToSession();
-    }, 30000);
+    setInterval(autoSaveDrafts, 30000);
 
     // ---- Save cells to session ----
 
     function saveCellsToSession() {
+        let saved = true;
         if (window.sessionManager) {
             window.sessionManager.session.cellCounter = window._cellCounter;
-            window.sessionManager.saveCells(window._cells);
+            saved = window.sessionManager.saveCells(window._cells);
             // Also save Prolog VFS state if kernel is active
             window.sessionManager.savePrologState();
             // Save SharedVFS state for cross-kernel file persistence
@@ -1867,8 +1909,9 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         // collection returns to one notebook (for example after Close).
         if (window.notebookManager && (window.notebookManager.hasMultipleNotebooks()
             || window.notebookManager.hasStoredState())) {
-            window.notebookManager.saveState();
+            saved = window.notebookManager.saveState(); // writes the whole session again
         }
+        if (saved !== false) draftsUnsaved = false;
     }
 
     // ---- Render Jupyter outputs from .ipynb import ----

@@ -504,8 +504,9 @@ class NotebookManager {
             }));
             window.sessionManager.session.cellCounter = active.cellCounter || 0;
         }
-        window.sessionManager.saveNotebooks(this._notebooks.map(nb => nb.toSession()), activeId);
+        const saved = window.sessionManager.saveNotebooks(this._notebooks.map(nb => nb.toSession()), activeId);
         this._syncToSharedVFS(notebooks);
+        return saved;
     }
 
     /**

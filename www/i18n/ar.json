@@ -633,6 +633,7 @@
     "app.errors.failedToLoadLanguage": "فشل تحميل {language}: {message}",
     "app.notices.runBusy": "انتظر حتى ينتهي التشغيل الحالي. لا تزال شيفرتك في المربع.",
     "app.notices.runCancelledNotebookChanged": "لم يُشغَّل: تغيّر الدفتر أثناء تحميل اللغة. لا تزال شيفرتك في المربع.",
+    "app.notices.draftNotSaved": "تعذّر حفظ تعديل غير مكتمل لخلية على هذا الجهاز. أبقِ التطبيق مفتوحًا، أو انسخ النص إلى مكان آمن.",
     "app.notices.runAllStoppedNotebookChanged": "توقّف التشغيل: انتقلت إلى دفتر آخر. لم تُشغَّل الخلايا المتبقية.",
     "app.output.truncated": "\n… (تم اقتطاع المخرجات، إجمالي {length} حرفًا)",
     "app.output.errorFallback": "خطأ",

@@ -501,6 +501,82 @@ const URL = `http://localhost:${PORT}/`;
             && followed.cell.slice(0, 2).join() === 'markdown,bash' && followed.editor.slice(0, 2).join() === 'markdown,bash',
             JSON.stringify(followed));
 
+        // ── Test: a failed draft save is retried, and says so if it keeps failing ──
+
+        console.log('15. Testing failed draft saves...');
+
+        await page.evaluate(() => { window.notebookManager.createNotebook({ name: 'Saves' }); });
+        await openNotebook('Saves');
+        await runNew('print("s1")');
+        await page.evaluate(() => {
+            const key = window.sessionManager.STORAGE_KEY;
+            const setItem = Storage.prototype.setItem;
+            window.__writes = { fail: false, attempts: 0 };
+            Storage.prototype.setItem = function (k, v) {
+                if (k === key) {
+                    window.__writes.attempts++;
+                    if (window.__writes.fail) throw new DOMException('full', 'QuotaExceededError');
+                }
+                return setItem.call(this, k, v);
+            };
+        });
+        // One auto-save tick; reports storage itself, not the in-memory session.
+        const tick = (fail) => page.evaluate((f) => {
+            Object.assign(window.__writes, { fail: f, attempts: 0 });
+            window.__autoSave();
+            const stored = JSON.parse(localStorage.getItem(window.sessionManager.STORAGE_KEY));
+            const c = window._cells[0];
+            return {
+                tried: window.__writes.attempts > 0,
+                stored: stored.notebooks.find((nb) => nb.name === 'Saves').cells[0].draft?.code ?? null,
+                note: !!c.inputCard.querySelector('.cell-draft-unsaved')?.textContent.trim(),
+                code: c.code,
+            };
+        }, fail);
+        const expectTick = async (name, fail, tried, stored, note) => {
+            const got = await tick(fail);
+            testLog(name, JSON.stringify(got) === JSON.stringify({ tried, stored, note, code: 'print("s1")' }), JSON.stringify(got));
+        };
+        await editFirst('print("s2")');
+        await expectTick('A failed auto-save leaves the cell alone', true, true, null, false);
+        await expectTick('The next tick retries without more typing and saves the draft', false, true, 'print("s2")', false);
+        await expectTick('A saved draft is not written again', false, false, 'print("s2")', false);
+        await editor.fill('print("s3")');
+        await expectTick('Saving fails again: no note yet', true, true, 'print("s2")', false);
+        await expectTick('Saving keeps failing: the editor says the draft is not saved', true, true, 'print("s2")', true);
+        await expectTick('It keeps retrying and the note stays', true, true, 'print("s2")', true);
+        await expectTick('Once a save succeeds the note goes away', false, true, 'print("s3")', false);
+
+        // A discard that could not be stored is retried too.
+        await page.evaluate(() => { window.__writes.fail = true; });
+        await editor.press('Escape');
+        await expectTick('A failed discard is retried until the stored draft is gone', false, true, null, false);
+
+        // ── Test: Run on an emptied editor discards the stored draft too ──
+
+        console.log('16. Testing Run with an emptied editor...');
+
+        // Reload from the stored snapshot, as after a crash: no beforeunload save.
+        const crashReload = async () => {
+            await page.evaluate(() => { window._clearingSession = true; });
+            await reload();
+        };
+        for (const [how, button] of [['Run', '.cell-run-btn'], ['Run All Below', '.cell-run-below-btn'], ['Cancel', '.cell-cancel-btn']]) {
+            await editFirst('print("gone")');
+            await page.evaluate(() => window.__autoSave());
+            const before = await page.evaluate(() => localStorage.getItem(window.sessionManager.STORAGE_KEY).includes('gone'));
+            await editor.fill('');
+            await page.locator(`${button}:visible`).click();
+            await crashReload();
+            const after = await page.evaluate(() => {
+                const c = window._cells[0];
+                return { code: c.code, draft: c.draft ?? null, editing: !!c.inputCard.querySelector('.cell-editor'), out: (c.lastOutput || '').trim() };
+            });
+            testLog(`Draft saved, editor emptied, ${how}, crash: the draft does not come back`, before
+                && JSON.stringify(after) === JSON.stringify({ code: 'print("s1")', draft: null, editing: false, out: 's1' }),
+                JSON.stringify({ before, after }));
+        }
+
         // --- Summary ---
         console.log('\n' + '='.repeat(50));
         const passCount = results.filter(r => r.passed).length;
