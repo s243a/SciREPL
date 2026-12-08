@@ -555,7 +555,45 @@
 
     // ---- Editable cells ----
 
-    function enterEditMode(inputCard, cellId) {
+    // An editor is dirty when its text differs from the cell's code.
+    // editorBase holds that code as the textarea reports it (a textarea
+    // normalizes line endings).
+    const editorBase = new WeakMap();
+
+    function editorIsDirty(editor) {
+        return editor.value !== editorBase.get(editor);
+    }
+
+    function fitEditorHeight(editor) {
+        editor.style.height = 'auto';
+        editor.style.height = Math.min(editor.scrollHeight, 300) + 'px';
+    }
+
+    /**
+     * Show cell.code after something other than the cell's own editor changed
+     * it (/nb/ or /workbook/ writes, Replace). An open editor the user has not
+     * typed in shows the new code; one with typed text keeps it.
+     */
+    function showCellCode(cell) {
+        const card = cell.inputCard;
+        if (!card) return;
+        const code = cell.code || '';
+        const pre = card.querySelector('pre');
+        if (pre) setPreHighlighted(pre, code, cell.language || 'python', cell.type === 'markdown');
+        const editor = card.querySelector('.cell-editor');
+        if (!editor) return;
+        const typed = editorIsDirty(editor) ? editor.value : null;
+        editor.value = code;
+        editorBase.set(editor, editor.value);
+        if (typed !== null) editor.value = typed;
+        fitEditorHeight(editor);
+    }
+
+    /**
+     * Open a cell's editor. `draft` is unsaved text restored from the last
+     * session; it is put back without taking the focus.
+     */
+    function enterEditMode(inputCard, cellId, draft) {
         if (inputCard.classList.contains('editing')) return;
         inputCard.classList.add('editing');
 
@@ -563,23 +601,20 @@
         const cellType = cell ? cell.type : 'code';
 
         const pre = inputCard.querySelector('pre');
-        const currentCode = pre.textContent;
 
         const textarea = document.createElement('textarea');
         textarea.className = 'cell-editor';
         textarea.dir = cellType === 'markdown' ? 'auto' : 'ltr';
-        textarea.value = currentCode;
+        textarea.value = cell ? (cell.code || '') : pre.textContent;
+        editorBase.set(textarea, textarea.value);
+        if (typeof draft === 'string') textarea.value = draft;
         textarea.spellcheck = cellType === 'markdown';
         textarea.setAttribute('autocapitalize', 'off');
         textarea.setAttribute('autocomplete', 'off');
         pre.replaceWith(textarea);
 
-        textarea.style.height = 'auto';
-        textarea.style.height = Math.min(textarea.scrollHeight, 300) + 'px';
-        textarea.addEventListener('input', () => {
-            textarea.style.height = 'auto';
-            textarea.style.height = Math.min(textarea.scrollHeight, 300) + 'px';
-        });
+        fitEditorHeight(textarea);
+        textarea.addEventListener('input', () => fitEditorHeight(textarea));
 
         const actions = document.createElement('div');
         actions.className = 'cell-edit-actions';
@@ -701,6 +736,14 @@
             return true;
         };
 
+        // Cancel and Escape discard the draft and show the cell's code as it
+        // is now, which may be newer than when the editor was opened.
+        const cancelEdit = () => {
+            const hadDraft = !!cell && cell.draft !== undefined;
+            exitEditMode(inputCard, cellId, '', false);
+            if (hadDraft) saveCellsToSession();
+        };
+
         actions.querySelector('.cell-run-btn').addEventListener('click', () => {
             if (busy(false)) return;
             const newCode = textarea.value.trim();
@@ -715,7 +758,7 @@
         });
 
         actions.querySelector('.cell-cancel-btn').addEventListener('click', () => {
-            exitEditMode(inputCard, cellId, currentCode, false);
+            cancelEdit();
         });
 
         textarea.addEventListener('keydown', (e) => {
@@ -725,16 +768,21 @@
                 exitEditMode(inputCard, cellId, textarea.value.trim(), true);
             }
             if (e.key === 'Escape') {
-                exitEditMode(inputCard, cellId, currentCode, false);
+                cancelEdit();
             }
         });
         // Tab indents. Escape keeps its meaning here (cancel the edit), so
         // the way out that keeps the draft is Ctrl+M (keyboard_focus.js).
         if (window.SciTabIndent) window.SciTabIndent.attach(textarea, { escapeThenTab: false });
 
-        textarea.focus();
+        if (typeof draft !== 'string') textarea.focus();
     }
 
+    /**
+     * Close a cell's editor. `code` is the text being run; when it is empty
+     * (Cancel, Escape, or Run with nothing in the editor) the cell keeps and
+     * shows its current code.
+     */
     function exitEditMode(inputCard, cellId, code, shouldRun) {
         inputCard.classList.remove('editing');
 
@@ -751,10 +799,12 @@
         pre.dir = cellType === 'markdown' ? 'auto' : 'ltr';
         if (cellType === 'markdown') pre.className = 'md-source';
         const language = cell ? cell.language : (inputCard.dataset.language || 'python');
-        setPreHighlighted(pre, code, language, cellType === 'markdown');
+        const shown = code || (cell && cell.code) || '';
+        if (cell) cell.draft = undefined;
+        setPreHighlighted(pre, shown, language, cellType === 'markdown');
         const hadFocus = !!textarea && textarea === document.activeElement;
         if (textarea) textarea.replaceWith(pre);
-        updateSourceOnlyIndicator(inputCard, code, cellType, language);
+        updateSourceOnlyIndicator(inputCard, shown, cellType, language);
         // Keyboard: leaving the editor (Escape, Ctrl+Enter, a button) puts
         // focus back on the cell, not on the page.
         const active = document.activeElement;
@@ -1558,6 +1608,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                         name: c.name || '',
                         lastOutput: c.lastOutput || '',
                         lastOutputHtml: c.lastOutputHtml || '',
+                        draft: c.draft,
                     }));
                     window._cells.length = 0;
                     window._cellCounter = 0;
@@ -1590,6 +1641,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                             name: saved.name || '',
                             lastOutput,
                             lastOutputHtml,
+                            draft: typeof saved.draft === 'string' ? saved.draft : undefined,
                             inputCard: inputCard,
                             outputCard: outputCard
                         };
@@ -1613,6 +1665,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                             outputCard.remove();
                             cell.outputCard = null;
                         }
+                        if (cell.draft !== undefined) enterEditMode(inputCard, cellId, cell.draft);
                     }
 
                     nb.cells = [...window._cells];
@@ -1663,6 +1716,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 name: saved.name || '',
                 lastOutput,
                 lastOutputHtml,
+                draft: typeof saved.draft === 'string' ? saved.draft : undefined,
                 inputCard: inputCard,
                 outputCard: outputCard
             };
@@ -1689,6 +1743,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 outputCard.remove();
                 cell.outputCard = null;
             }
+            if (cell.draft !== undefined) enterEditMode(inputCard, cellId, cell.draft);
         }
 
         // Update session manager cell counter
@@ -1701,12 +1756,13 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
 
     // ---- Auto-save: beforeunload + periodic timer ----
 
-    // Copy the text of every open cell editor into the cell it belongs to.
-    // An editor stays open in its hidden notebook after a switch, and cell IDs
-    // restart in every notebook, so the cell is found by its card: an ID
-    // lookup in window._cells overwrote the other notebook's cell.
-    // Returns true if any cell changed.
-    function commitOpenEditors() {
+    // Save the text of every open, changed cell editor as its cell's draft.
+    // A draft is never runnable code: only Run in the editor makes it
+    // cell.code, and Cancel or Escape discards it. An editor stays open in
+    // its hidden notebook after a switch, and cell IDs restart in every
+    // notebook, so the cell is found by its card, not by ID.
+    // Returns true if any draft changed.
+    function collectEditorDrafts() {
         const nm = window.notebookManager;
         const cells = [...(window._cells || [])];
         for (const nb of (nm ? nm.getNotebooks() : [])) {
@@ -1716,9 +1772,10 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         for (const editor of document.querySelectorAll('.cell-editor')) {
             const card = editor.closest('.card-input');
             const cell = card && cells.find(c => c.inputCard === card);
-            const code = editor.value.trim();
-            if (cell && code !== cell.code) {
-                cell.code = code;
+            if (!cell) continue;
+            const draft = editorIsDirty(editor) ? editor.value : undefined;
+            if (draft !== cell.draft) {
+                cell.draft = draft;
                 changed = true;
             }
         }
@@ -1736,15 +1793,15 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             }
         } catch (e) { /* sessionStorage unavailable */ }
 
-        // Commit any in-progress cell edits
-        commitOpenEditors();
+        // Keep any in-progress cell edits as drafts
+        collectEditorDrafts();
 
         saveCellsToSession();
     });
 
-    // Periodic auto-save every 30 seconds (commits in-progress cell edits)
+    // Periodic auto-save every 30 seconds (keeps in-progress cell edits as drafts)
     setInterval(() => {
-        if (commitOpenEditors()) saveCellsToSession();
+        if (collectEditorDrafts()) saveCellsToSession();
     }, 30000);
 
     // ---- Save cells to session ----
@@ -2561,9 +2618,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         const cell = match.cell;
         cell.code = cell.code.slice(0, match.startIdx) + replacement + cell.code.slice(match.startIdx + query.length);
 
-        // Re-render the card's code
-        const pre = cell.inputCard.querySelector('pre');
-        if (pre) setPreHighlighted(pre, cell.code, cell.language || 'python', cell.type === 'markdown');
+        showCellCode(cell);
 
         saveCellsToSession();
         runSearch();
@@ -2582,10 +2637,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             affectedCells.add(match.cell);
         }
 
-        for (const cell of affectedCells) {
-            const pre = cell.inputCard.querySelector('pre');
-            if (pre) setPreHighlighted(pre, cell.code, cell.language || 'python', cell.type === 'markdown');
-        }
+        for (const cell of affectedCells) showCellCode(cell);
 
         saveCellsToSession();
         runSearch();
@@ -2644,6 +2696,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         escapeHtml: escapeHtml,
         highlightCode: highlightCode,
         setPreHighlighted: setPreHighlighted,
+        showCellCode: showCellCode,
         isSourceOnlyCell: isSourceOnlyCell,
         updateSourceOnlyIndicator: updateSourceOnlyIndicator
     };

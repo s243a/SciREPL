@@ -347,15 +347,11 @@ class NotebookVFS {
         const cell = cells[index];
 
         if (changedProp === 'code' && cell.inputCard) {
-            const pre = cell.inputCard.querySelector('pre');
-            if (pre) {
-                if (window._appInternals && window._appInternals.setPreHighlighted) {
-                    window._appInternals.setPreHighlighted(
-                        pre, cell.code, cell.language || 'python', cell.type === 'markdown'
-                    );
-                } else {
-                    pre.textContent = cell.code;
-                }
+            if (window._appInternals && window._appInternals.showCellCode) {
+                window._appInternals.showCellCode(cell); // also an open editor
+            } else {
+                const pre = cell.inputCard.querySelector('pre');
+                if (pre) pre.textContent = cell.code;
             }
         }
 
@@ -1003,6 +999,7 @@ class WorkbookVFS {
         switch (parsed.property) {
             case '.code':
                 cell.code = value;
+                window._appInternals?.showCellCode?.(cell);
                 clearSourceOnlyCellOutput(cell);
                 return true;
             case '.language':

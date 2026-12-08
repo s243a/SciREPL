@@ -30,6 +30,16 @@ const URL = `http://localhost:${PORT}/`;
         await context.addInitScript(() => {
             localStorage.setItem('scirepl_privacy_accepted', '1');
             localStorage.setItem('scirepl_onboarding_seen', '1');
+            // Keep the 30 s auto-save callback so tests need not wait for it.
+            const original = window.setInterval;
+            window.setInterval = function (fn, ms, ...rest) {
+                if (ms === 30000) (window.__thirtySecondTimers ||= []).push(fn);
+                return original.call(this, fn, ms, ...rest);
+            };
+            window.__autoSave = () => {
+                if (!window.__thirtySecondTimers?.length) throw new Error('no auto-save timer');
+                window.__thirtySecondTimers.forEach((fn) => fn());
+            };
             addEventListener('DOMContentLoaded', () => localStorage.setItem(
                 'scirepl_whats_new_seen_version', window.KERNEL_CONFIG.app.version), { once: true });
         });
@@ -127,98 +137,45 @@ const URL = `http://localhost:${PORT}/`;
         testLog('Draft input restored from sessionStorage', restoreTest.restored === 'restored_draft_value');
         testLog('Draft sessionStorage key cleared after restore', restoreTest.keyCleared);
 
-        // ── Test: beforeunload commits in-progress cell edits ──
+        // ── Test: an edit in progress is saved as a draft, not as code ──
 
-        console.log('6. Testing beforeunload saves cell edits...');
+        console.log('6. Testing in-progress cell edits are kept as drafts...');
 
         await page.evaluate(async () => {
-            // Clear existing cells
-            while (window._cells.length > 0) window.deleteCell(0);
+            while (window._cells.length > 0) window.deleteCell(window._cells[0].id);
             await window.importCells([
                 { code: 'original_code()', type: 'code', language: 'python' }
             ]);
         });
+        const draftState = () => page.evaluate(() => {
+            const pick = (c) => c ? { code: c.code, draft: c.draft } : null;
+            return { cell: pick(window._cells[0]), saved: pick(window.sessionManager.getSavedCells()[0]),
+                shown: window._cells[0]?.inputCard.querySelector('pre')?.textContent };
+        });
+        const isState = (st, code, draft) => [st.cell, st.saved].every((c) => c && c.code === code && c.draft === draft);
 
-        // Enter edit mode
         await page.click('.cell-edit-btn');
         await page.waitForSelector('.cell-editor');
-
-        // Modify the code in the editor
         await page.fill('.cell-editor', 'modified_in_editor()');
+        await page.evaluate(() => window.dispatchEvent(new Event('beforeunload')));
+        let state = await draftState();
+        testLog('beforeunload saves the edit as a draft and leaves the code alone',
+            isState(state, 'original_code()', 'modified_in_editor()'), JSON.stringify(state));
 
-        // Fire beforeunload — should commit the edit to the cell and save
-        const cellEditTest = await page.evaluate(() => {
-            window.dispatchEvent(new Event('beforeunload'));
+        console.log('7. Testing Escape discards the saved draft...');
+        await page.locator('.cell-editor').press('Escape');
+        state = await draftState();
+        testLog('Escape discards the saved draft and shows the code',
+            isState(state, 'original_code()', undefined) && state.shown === 'original_code()', JSON.stringify(state));
 
-            // Check the cell object was updated
-            const cell = window._cells[0];
-            const codeInMemory = cell ? cell.code : null;
-
-            // Check it was persisted
-            const saved = window.sessionManager.getSavedCells();
-            const codeInStorage = saved.length > 0 ? saved[0].code : null;
-
-            return { codeInMemory, codeInStorage };
-        });
-
-        testLog('beforeunload commits cell edit to memory', cellEditTest.codeInMemory === 'modified_in_editor()');
-        testLog('beforeunload persists cell edit to storage', cellEditTest.codeInStorage === 'modified_in_editor()');
-
-        // Exit edit mode (press Escape)
-        await page.keyboard.press('Escape');
-
-        // ── Test: saveCellsToSession round-trip ──
-
-        console.log('7. Testing saveCellsToSession round-trip...');
-
-        const persistTest = await page.evaluate(() => {
-            // Check that the cells from test 6 are persisted
-            const saved = window.sessionManager.getSavedCells();
-            return {
-                count: saved.length,
-                hasCells: saved.length > 0,
-                savedCode: saved.length > 0 ? saved[0].code : null
-            };
-        });
-
-        testLog('saveCellsToSession persists cells', persistTest.hasCells, `${persistTest.count} cells`);
-        testLog('Persisted cell has correct code', persistTest.savedCode === 'modified_in_editor()',
-            persistTest.savedCode);
-
-        // ── Test: Auto-save timer callback logic ──
-
-        console.log('8. Testing auto-save timer logic...');
-
-        // Reuse the cell from test 6. Enter edit mode and change code.
+        console.log('8. Testing the auto-save timer...');
         await page.click('.cell-edit-btn');
-        await page.waitForSelector('.cell-editor');
         await page.fill('.cell-editor', 'timer_test_modified()');
-
-        // Simulate what the 30s timer does (commit editor → save)
-        const timerTest = await page.evaluate(() => {
-            const editor = document.querySelector('.cell-editor');
-            if (!editor) return { error: 'no editor' };
-
-            const card = editor.closest('.card-input');
-            const cellId = card ? parseInt(card.dataset.cellId) : -1;
-            const cell = window._cells.find(c => c.id === cellId);
-            if (!cell) return { error: 'no cell' };
-
-            // This is exactly what the timer does
-            if (editor.value.trim() !== cell.code) {
-                cell.code = editor.value.trim();
-            }
-
-            return { cellCode: cell.code };
-        });
-
-        if (timerTest.error) {
-            testLog('Auto-save timer logic works', false, timerTest.error);
-        } else {
-            testLog('Timer commits editor value to cell', timerTest.cellCode === 'timer_test_modified()');
-        }
-
-        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.__autoSave());
+        state = await draftState();
+        testLog('Auto-save keeps the edit as a draft and leaves the code alone',
+            isState(state, 'original_code()', 'timer_test_modified()'), JSON.stringify(state));
+        await page.locator('.cell-editor').press('Escape');
 
         // ── Test: Full reload round-trip (one reload only) ──
 
@@ -314,72 +271,139 @@ const URL = `http://localhost:${PORT}/`;
 
         console.log('11. Testing open editors across notebooks...');
 
-        // Keep the 30 s auto-save callback so the test need not wait for it.
-        await context.addInitScript(() => {
-            const original = window.setInterval;
-            window.setInterval = function (fn, ms, ...rest) {
-                if (ms === 30000) (window.__thirtySecondTimers ||= []).push(fn);
-                return original.call(this, fn, ms, ...rest);
-            };
-        });
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
-        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true, { timeout: TIMEOUT });
+        const appReady = () => page.waitForFunction(() => window.__SCIREPL_APP_READY === true, { timeout: TIMEOUT });
+        const reload = async () => {
+            await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
+            await appReady();
+        };
         const openNotebook = (name) => page.evaluate((n) =>
             window.notebookManager.switchTo(window.notebookManager.getNotebooks().find((nb) => nb.name === n).id), name);
-        const makeNotebook = async (name, code) => {
-            await page.evaluate((n) => { window.notebookManager.createNotebook({ name: n }); }, name);
-            await openNotebook(name);
+        const runNew = async (code) => {
             await page.fill('#code-input', code);
             await page.click('#run-btn');
             await page.waitForFunction((c) => window._cells.some((x) => x.code === c)
                 && !document.getElementById('run-btn').disabled, code, { timeout: TIMEOUT });
         };
-        const editorCodes = () => page.evaluate(() => Object.fromEntries(window.notebookManager.getNotebooks()
+        const makeNotebook = async (name, code) => {
+            await page.evaluate((n) => { window.notebookManager.createNotebook({ name: n }); }, name);
+            await openNotebook(name);
+            await runNew(code);
+        };
+        const editFirst = async (text) => {
+            await page.locator('.cell-edit-btn:visible').first().click();
+            if (text !== undefined) await page.locator('.cell-editor:visible').fill(text);
+        };
+        const editor = page.locator('.cell-editor:visible');
+        // code of cell 1, then its draft and what its open editor holds
+        const cellsNow = () => page.evaluate(() => Object.fromEntries(window.notebookManager.getNotebooks()
             .filter((nb) => nb.name.startsWith('Editor '))
-            .map((nb) => [nb.name, (nb.isActive ? window._cells : nb.cells).map((c) => c.id + ':' + c.code).join('|')])));
-        const same = (got, a, b) => got['Editor A'] === '1:' + a && got['Editor B'] === '1:' + b;
+            .map((nb) => {
+                const c = (nb.isActive ? window._cells : nb.cells)[0];
+                return [nb.name.slice(-1), [c.code, c.draft ?? null, c.inputCard.querySelector('.cell-editor')?.value ?? null]];
+            })));
+        const expectCells = async (name, want) => {
+            const got = await cellsNow();
+            testLog(name, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+        };
 
         await makeNotebook('Editor A', 'print("a1")');
         await makeNotebook('Editor B', 'print("b1")');
         await openNotebook('Editor A');
-        await page.locator('.cell-edit-btn:visible').first().click();
-        await page.locator('.cell-editor:visible').fill('print("a2")');
+        await editFirst('print("a2")');
         await openNotebook('Editor B');
-        const timers = await page.evaluate(() => {
-            (window.__thirtySecondTimers || []).forEach((fn) => fn());
-            return (window.__thirtySecondTimers || []).length;
-        });
-        let codes = await editorCodes();
-        testLog('Auto-save after a switch: the draft goes to its own notebook, the open one is unchanged',
-            timers > 0 && same(codes, 'print("a2")', 'print("b1")'), JSON.stringify({ timers, codes }));
+        await page.evaluate(() => window.__autoSave());
+        await expectCells('Auto-save after a switch: the draft stays with its own cell, the other notebook is unchanged',
+            { A: ['print("a1")', 'print("a2")', 'print("a2")'], B: ['print("b1")', null, null] });
 
         // A forgotten editor in A must not keep B's draft from being saved.
-        await page.locator('.cell-edit-btn:visible').first().click();
-        await page.locator('.cell-editor:visible').fill('print("b2")');
-        await page.evaluate(() => window.__thirtySecondTimers.forEach((fn) => fn()));
-        codes = await editorCodes();
-        testLog('Auto-save with an editor open in both notebooks saves each draft to its own cell',
-            same(codes, 'print("a2")', 'print("b2")'), JSON.stringify(codes));
+        await editFirst('print("b2")');
+        await page.evaluate(() => window.__autoSave());
+        const bothDrafts = { A: ['print("a1")', 'print("a2")', 'print("a2")'], B: ['print("b1")', 'print("b2")', 'print("b2")'] };
+        await expectCells('Auto-save with an editor open in both notebooks keeps both drafts', bothDrafts);
 
-        await page.locator('.cell-editor:visible').fill('print("b3")');
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
-        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true
-            && window.notebookManager.getNotebooks().some((nb) => nb.name === 'Editor B'), { timeout: TIMEOUT });
-        codes = await editorCodes();
-        testLog('Reload with both editors open keeps each draft in its own notebook',
-            same(codes, 'print("a2")', 'print("b3")'), JSON.stringify(codes));
+        const leaks = await page.evaluate(() => {
+            const dir = '/shared/notebooks';
+            const read = (f) => { const d = window.sharedVFS.readFile(dir + '/' + f); return typeof d === 'string' ? d : new TextDecoder().decode(d); };
+            const hasDraft = (t) => /print\(\\*"[ab]2/.test(t) || t.includes('"draft"');
+            const files = window.sharedVFS.listDir(dir).map(read);
+            return { files: files.length, withDraft: files.filter(hasDraft).length,
+                exported: hasDraft(JSON.stringify(window.notebookManager.getNotebooks().map((nb) => nb.toJSON()))) };
+        });
+        testLog('Drafts are not in notebook exports or /shared/notebooks',
+            leaks.files >= 2 && leaks.withDraft === 0 && !leaks.exported, JSON.stringify(leaks));
 
-        // The notebooks restored from storage behave the same.
+        await reload();
+        await expectCells('Reload reopens both editors with their drafts; the code is unchanged', bothDrafts);
+
+        // Restored editors behave the same: switch away, then reload.
         await openNotebook('Editor A');
-        await page.locator('.cell-edit-btn:visible').first().click();
-        await page.locator('.cell-editor:visible').fill('print("a4")');
+        await editor.fill('print("a4")');
         await openNotebook('Editor B');
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: TIMEOUT });
-        await page.waitForFunction(() => window.__SCIREPL_APP_READY === true
-            && window.notebookManager.getNotebooks().some((nb) => nb.name === 'Editor B'), { timeout: TIMEOUT });
-        codes = await editorCodes();
-        testLog('Reload after a switch (restored notebooks): only the edited notebook changes',
-            same(codes, 'print("a4")', 'print("b3")'), JSON.stringify(codes));
+        await editor.press('Escape');
+        await reload();
+        await expectCells('Reload after a switch (restored editors): the draft stays in A, B\'s cancelled draft is gone',
+            { A: ['print("a1")', 'print("a4")', 'print("a4")'], B: ['print("b1")', null, null] });
+
+        // ── Test: a cancelled draft never runs and never comes back ──
+
+        console.log('12. Testing edit, auto-save, Cancel/Escape, Run All and reload...');
+
+        await openNotebook('Editor A');
+        await editor.press('Escape');
+        for (const how of ['Cancel', 'Escape']) {
+            await editFirst('print("discard me")');
+            await page.evaluate(() => window.__autoSave());
+            if (how === 'Cancel') await page.locator('.cell-cancel-btn:visible').click();
+            else await editor.press('Escape');
+            const shown = await page.evaluate(() => window._cells[0].inputCard.querySelector('pre').textContent);
+            await page.evaluate(() => { window._cells[0].lastOutput = ''; return window.runAllCells(); });
+            const out = await page.evaluate(() => window._cells[0].lastOutput);
+            testLog(`Auto-save, ${how}, Run All: the original code is shown and runs`,
+                shown === 'print("a1")' && out.trim() === 'a1', JSON.stringify({ shown, out }));
+            await reload();
+            await expectCells(`Auto-save, ${how}, reload: the cancelled draft is gone`,
+                { A: ['print("a1")', null, null], B: ['print("b1")', null, null] });
+        }
+
+        // Run All with an unfinished draft runs the cell's code and keeps the draft.
+        await editFirst('print("not yet")');
+        await page.evaluate(() => window.__autoSave());
+        await page.evaluate(() => { window._cells[0].lastOutput = ''; return window.runAllCells(); });
+        const midEdit = await page.evaluate(() => window._cells[0].lastOutput);
+        testLog('Run All during an edit runs the cell\'s code, not the draft', midEdit.trim() === 'a1', midEdit.trim());
+        await expectCells('Run All during an edit keeps the draft',
+            { A: ['print("a1")', 'print("not yet")', 'print("not yet")'], B: ['print("b1")', null, null] });
+
+        // Run in the editor is what turns a draft into code.
+        await editor.press('Shift+Enter');
+        await page.waitForFunction(() => window._cells[0].lastOutput.trim() === 'not yet', null, { timeout: TIMEOUT });
+        await reload();
+        await expectCells('Run in the editor makes the draft the cell\'s code, also after a reload',
+            { A: ['print("not yet")', null, null], B: ['print("b1")', null, null] });
+
+        // ── Test: /nb/ writes to a cell that is open for editing ──
+
+        console.log('13. Testing /nb/ writes to a cell with an open editor...');
+
+        // A Python cell in the notebook writes to cell 1, as a user would.
+        const nbWrite = (text) => runNew(`nb_write("In[1]", ".code", 'print("${text}")')`);
+        await editFirst();
+        await nbWrite('w1');
+        await page.evaluate(() => window.__autoSave());
+        await expectCells('Untouched editor, /nb/ write, auto-save: the write is kept and the editor shows it',
+            { A: ['print("w1")', null, 'print("w1")'], B: ['print("b1")', null, null] });
+        await reload();
+        await expectCells('Untouched editor, /nb/ write, reload: the write is kept',
+            { A: ['print("w1")', null, null], B: ['print("b1")', null, null] });
+
+        await editFirst('print("typed")');
+        await nbWrite('w2');
+        await page.evaluate(() => window.__autoSave());
+        await expectCells('Typed text, /nb/ write, auto-save: the write is kept and so is the typed draft',
+            { A: ['print("w2")', 'print("typed")', 'print("typed")'], B: ['print("b1")', null, null] });
+        await editor.press('Escape');
+        const latest = await page.evaluate(() => window._cells[0].inputCard.querySelector('pre').textContent);
+        testLog('Escape then shows the newer /nb/ code', latest === 'print("w2")', latest);
 
         // --- Summary ---
         console.log('\n' + '='.repeat(50));

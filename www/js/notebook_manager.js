@@ -76,6 +76,16 @@ class Notebook {
         };
     }
 
+    /**
+     * toJSON plus unsaved editor drafts, for this device's session only.
+     * Exports and the /shared/notebooks copies use toJSON, without drafts.
+     */
+    toSession() {
+        const data = this.toJSON();
+        data.cells.forEach((c, i) => { c.draft = this.cells[i].draft; });
+        return data;
+    }
+
     static fromJSON(data) {
         // Releases before localized generated names did not persist their
         // sequence number.  Recover it for the exact old default shape so an
@@ -489,11 +499,12 @@ class NotebookManager {
                 language: c.language || 'python',
                 name: c.name || '',
                 lastOutput: c.lastOutput || '',
-                lastOutputHtml: c.lastOutputHtml || ''
+                lastOutputHtml: c.lastOutputHtml || '',
+                draft: c.draft
             }));
             window.sessionManager.session.cellCounter = active.cellCounter || 0;
         }
-        window.sessionManager.saveNotebooks(notebooks, activeId);
+        window.sessionManager.saveNotebooks(this._notebooks.map(nb => nb.toSession()), activeId);
         this._syncToSharedVFS(notebooks);
     }
 

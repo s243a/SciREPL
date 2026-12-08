@@ -110,17 +110,19 @@ Writing to `.code` updates the cell in the notebook but does **not** auto-execut
 This describes what SciREPL 1.5.0 does now. It is not a settled design and may
 change, so do not rely on it.
 
-- If code (R, Python, Bash and so on) writes `.code` to a cell whose editor is
-  open, the change is made, but the open editor does not show it.
-- Auto-save runs every 30 seconds and copies the open editor's text back into
-  its cell, even if nothing was typed. The write is then lost, with no message.
-  Running the cell from its editor, or closing or reloading the app, does the
-  same.
-- For a write to last, close the target cell's editor before running the code
-  that makes it.
+- A write to `.code` always changes the cell's code, even while its editor is
+  open. Auto-save never undoes it.
+- If nothing has been typed in the open editor, it shows the new code.
+- If something has been typed, the editor keeps that text as a draft, with no
+  message that the code changed. Cancel or Escape discards the draft and shows
+  the new code. Run in the editor replaces the new code with the draft.
+- A draft is not the cell's code: Run All, exports and `/nb/` reads use the
+  code. Drafts are saved only in this device's session, and a reload reopens
+  the editor with them.
 
-Still to decide: whether an open editor should keep its text, take the new
-code, or ask when both have changed.
+Still to decide: whether to say in the cell that its code changed during an
+edit and offer both versions, and what Run All should do until the user
+chooses.
 
 ### Creating and deleting cells
 
