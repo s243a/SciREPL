@@ -642,6 +642,7 @@
     "app.errors.failedToLoadLanguage": "No se pudo cargar {language}: {message}",
     "app.notices.runBusy": "Espera a que termine la ejecución actual. Tu código sigue en el cuadro.",
     "app.notices.runCancelledNotebookChanged": "No se ejecutó: el cuaderno cambió mientras se cargaba el lenguaje. Tu código sigue en el cuadro.",
+    "app.notices.draftNotSaved": "No se pudo guardar en este dispositivo una edición de celda sin terminar. Mantén la aplicación abierta o copia el texto en un lugar seguro.",
     "app.notices.runAllStoppedNotebookChanged": "Ejecución detenida: cambiaste de cuaderno. Las celdas restantes no se ejecutaron.",
     "app.output.truncated": "\n… (salida truncada; {length} caracteres en total)",
     "app.output.errorFallback": "error",

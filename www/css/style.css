@@ -1714,6 +1714,12 @@ pre[data-example-lang] [data-i18n] {
     max-height: 300px;
 }
 
+.cell-draft-unsaved {
+    padding: 6px 12px;
+    color: var(--orange);
+    font-size: 13px;
+}
+
 .cell-edit-actions {
     display: flex;
     gap: 8px;

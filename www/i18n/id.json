@@ -641,6 +641,7 @@
     "app.errors.failedToLoadLanguage": "Gagal memuat {language}: {message}",
     "app.notices.runBusy": "Tunggu hingga proses yang berjalan selesai. Kode Anda masih ada di kotak.",
     "app.notices.runCancelledNotebookChanged": "Tidak dijalankan: notebook berganti saat bahasa sedang dimuat. Kode Anda masih ada di kotak.",
+    "app.notices.draftNotSaved": "Suntingan sel yang belum selesai tidak dapat disimpan di perangkat ini. Biarkan aplikasi tetap terbuka, atau salin teksnya ke tempat yang aman.",
     "app.notices.runAllStoppedNotebookChanged": "Eksekusi dihentikan: Anda berpindah notebook. Sel yang tersisa tidak dijalankan.",
     "app.output.truncated": "\n… (output terpotong, total {length} karakter)",
     "app.output.errorFallback": "Kesalahan",

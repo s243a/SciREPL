@@ -105,6 +105,30 @@ Reading `.output` returns the text/string form by default. Future extensions cou
 
 Writing to `.code` updates the cell in the notebook but does **not** auto-execute. The user or a script must explicitly run the cell.
 
+#### Writing to a cell that is open for editing
+
+This describes what SciREPL 1.5.0 does now. It is not a settled design and may
+change, so do not rely on it.
+
+- The editor's text, cell type (Md/Code) and language together are a draft.
+  Run and Run All Below in the editor apply all three; Cancel and Escape
+  discard all three.
+- A write to `.code`, `.type` or `.language` always changes the cell, even
+  while its editor is open. Auto-save never undoes it.
+- If nothing has been changed in the open editor, it shows the new values.
+- If something has been changed, the editor keeps its whole draft, with no
+  message that the cell changed. Cancel or Escape then shows the new values.
+  Run in the editor replaces them with the draft.
+- The editor's "apply language to all" button is not part of the draft: it
+  changes the notebook's code cells at once, and Cancel does not undo it.
+- A draft is not the cell's code: Run All, exports and `/nb/` reads use the
+  code. Drafts are saved only in this device's session, and a reload reopens
+  the editor with them.
+
+Still to decide: whether to say in the cell that its code changed during an
+edit and offer both versions, and what Run All should do until the user
+chooses.
+
 ### Creating and deleting cells
 
 ```bash

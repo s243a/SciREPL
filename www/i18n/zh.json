@@ -633,6 +633,7 @@
     "app.errors.failedToLoadLanguage": "无法加载 {language}：{message}",
     "app.notices.runBusy": "请等待当前运行结束。你的代码仍在输入框中。",
     "app.notices.runCancelledNotebookChanged": "未运行：语言加载期间切换了笔记本。你的代码仍在输入框中。",
+    "app.notices.draftNotSaved": "未完成的单元格编辑无法保存到此设备。请保持应用打开，或将文本复制到安全的地方。",
     "app.notices.runAllStoppedNotebookChanged": "运行已停止：你切换了笔记本。其余单元格未运行。",
     "app.output.truncated": "\n…（输出已截断，共 {length} 个字符）",
     "app.output.errorFallback": "错误",

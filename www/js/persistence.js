@@ -64,6 +64,7 @@ class SessionManager {
 
     /**
      * Save current session state.
+     * @returns {boolean} false if it could not be written (storage full or blocked)
      */
     save() {
         try {
@@ -85,8 +86,10 @@ class SessionManager {
                     ? this.session.sharedVFSDeletedPaths : []
             };
             localStorage.setItem(this.STORAGE_KEY, JSON.stringify(toSave));
+            return true;
         } catch (e) {
             console.error('Failed to save session:', e);
+            return false;
         }
     }
 
@@ -116,9 +119,10 @@ class SessionManager {
             // Outputs restore with the code so a relaunch does not show every
             // cell as never run. Restore sanitizes the HTML before rendering.
             lastOutput: c.lastOutput || '',
-            lastOutputHtml: c.lastOutputHtml || ''
+            lastOutputHtml: c.lastOutputHtml || '',
+            draft: c.draft // unsaved editor text, type and language; never runnable
         }));
-        this.save();
+        return this.save();
     }
 
     /**
@@ -146,7 +150,7 @@ class SessionManager {
         this.session.notebooks = notebooks || [];
         this.session.activeNotebookId = activeId || null;
         this.session.notebookStateVersion = 1;
-        this.save();
+        return this.save();
     }
 
     /**

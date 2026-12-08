@@ -555,31 +555,109 @@
 
     // ---- Editable cells ----
 
-    function enterEditMode(inputCard, cellId) {
+    // What an open editor holds is a draft: its text, cell type and language
+    // stay out of the cell until Run or Run All Below applies all three
+    // together. editorStates maps each editor to:
+    //   base          the cell's code (as the textarea reports it), type and
+    //                 language that the draft is compared with
+    //   type/language the draft's own, shown by the editor's controls
+    //   setMode(type, language)  changes those and the controls
+    const editorStates = new WeakMap();
+
+    function cellMode(cell) {
+        return { type: cell?.type || 'code', language: cell?.language || 'python' };
+    }
+
+    function editorIsDirty(editor) {
+        const st = editorStates.get(editor);
+        return editor.value !== st.base.code || st.type !== st.base.type
+            || st.language !== st.base.language;
+    }
+
+    /** The editor's draft, or undefined when it matches the cell. */
+    function editorDraft(editor) {
+        if (!editorIsDirty(editor)) return undefined;
+        const { type, language } = editorStates.get(editor);
+        return { code: editor.value, type, language };
+    }
+
+    /** A draft read back from storage, or undefined if it is not one. */
+    function savedDraft(draft) {
+        if (!draft || typeof draft.code !== 'string') return undefined;
+        return {
+            code: draft.code,
+            type: draft.type === 'markdown' ? 'markdown' : 'code',
+            language: typeof draft.language === 'string' && draft.language ? draft.language : 'python'
+        };
+    }
+
+    function fitEditorHeight(editor) {
+        editor.style.height = 'auto';
+        editor.style.height = Math.min(editor.scrollHeight, 300) + 'px';
+    }
+
+    /**
+     * Bring a cell's open editor up to date after something else changed the
+     * cell. An unchanged editor follows the cell; a draft is kept whole.
+     */
+    function syncOpenEditor(cell) {
+        const editor = cell.inputCard && cell.inputCard.querySelector('.cell-editor');
+        if (!editor) return;
+        const st = editorStates.get(editor);
+        const draft = editorDraft(editor);
+        editor.value = cell.code || '';
+        st.base = { code: editor.value, ...cellMode(cell) };
+        if (draft) editor.value = draft.code;
+        else st.setMode(st.base.type, st.base.language);
+        fitEditorHeight(editor);
+    }
+
+    /**
+     * Show cell.code after something other than the cell's own editor changed
+     * it (/nb/ or /workbook/ writes, Replace).
+     */
+    function showCellCode(cell) {
+        if (!cell.inputCard) return;
+        const pre = cell.inputCard.querySelector('pre');
+        if (pre) setPreHighlighted(pre, cell.code || '', cell.language || 'python', cell.type === 'markdown');
+        syncOpenEditor(cell);
+    }
+
+    /** Set a cell's language and its badge. */
+    function setCellLanguage(cell, language) {
+        cell.language = language;
+        cell.inputCard.dataset.language = language;
+        cell.inputCard.querySelector('.lang-badge')?.remove();
+        const labelSpan = cell.inputCard.querySelector('.prompt-icon');
+        if (labelSpan) {
+            const badge = document.createElement('span');
+            badge.className = 'lang-badge lang-' + language;
+            badge.textContent = language;
+            labelSpan.insertAdjacentElement('afterend', badge);
+        }
+        updateSourceOnlyIndicator(cell.inputCard, cell.code, cell.type, language);
+    }
+
+    /**
+     * Open a cell's editor. `draft` is an unsaved { code, type, language }
+     * restored from the last session; it is put back without taking the focus.
+     */
+    function enterEditMode(inputCard, cellId, draft) {
         if (inputCard.classList.contains('editing')) return;
         inputCard.classList.add('editing');
 
         const cell = window._cells.find(c => c.id === cellId);
-        const cellType = cell ? cell.type : 'code';
 
         const pre = inputCard.querySelector('pre');
-        const currentCode = pre.textContent;
 
         const textarea = document.createElement('textarea');
         textarea.className = 'cell-editor';
-        textarea.dir = cellType === 'markdown' ? 'auto' : 'ltr';
-        textarea.value = currentCode;
-        textarea.spellcheck = cellType === 'markdown';
+        textarea.value = cell ? (cell.code || '') : pre.textContent;
+        const baseCode = textarea.value;
         textarea.setAttribute('autocapitalize', 'off');
         textarea.setAttribute('autocomplete', 'off');
         pre.replaceWith(textarea);
-
-        textarea.style.height = 'auto';
-        textarea.style.height = Math.min(textarea.scrollHeight, 300) + 'px';
-        textarea.addEventListener('input', () => {
-            textarea.style.height = 'auto';
-            textarea.style.height = Math.min(textarea.scrollHeight, 300) + 'px';
-        });
+        textarea.addEventListener('input', () => fitEditorHeight(textarea));
 
         const actions = document.createElement('div');
         actions.className = 'cell-edit-actions';
@@ -619,12 +697,6 @@
         inputCard.appendChild(actions);
 
         const typeSwitch = actions.querySelector('.cell-type-switch-btn');
-        if (cellType === 'markdown') {
-            // Md is the literal Markdown abbreviation used by the cell format.
-            typeSwitch.textContent = 'Md';
-        } else {
-            setUiText(typeSwitch, 'inputControls.code');
-        }
         setUiAttr(actions.querySelector('.cell-lang-switch'), 'title', 'app.cell.actions.languageTitle');
         setUiAttr(actions.querySelector('.cell-lang-switch'), 'aria-label', 'app.cell.actions.languageTitle');
         setUiText(actions.querySelector('.cell-lang-apply-all'), 'app.cell.actions.applyLanguageAllShort');
@@ -637,69 +709,77 @@
         setUiText(actions.querySelector('.cell-cancel-btn'), 'common.cancel');
         updateEditActionCompaction();
 
-        // Cell language switch
+        // The type and language controls change the draft, not the cell.
         const langSwitch = actions.querySelector('.cell-lang-switch');
-        function updateCellLangBadge(targetCell, newLang) {
-            targetCell.language = newLang;
-            targetCell.inputCard.dataset.language = newLang;
-            const existingBadge = targetCell.inputCard.querySelector('.lang-badge');
-            if (existingBadge) existingBadge.remove();
-            const labelSpan = targetCell.inputCard.querySelector('.prompt-icon');
-            if (labelSpan) {
-                const badge = document.createElement('span');
-                badge.className = 'lang-badge lang-' + newLang;
-                badge.textContent = newLang;
-                labelSpan.insertAdjacentElement('afterend', badge);
+        const state = { base: { code: baseCode, ...cellMode(cell) }, ...cellMode(cell) };
+        editorStates.set(textarea, state);
+        state.setMode = (type, language) => {
+            state.type = type;
+            state.language = language;
+            const isMarkdown = type === 'markdown';
+            if (isMarkdown) {
+                // Md is the literal Markdown abbreviation used by the cell format.
+                typeSwitch.textContent = 'Md';
+                typeSwitch.removeAttribute('data-i18n');
+            } else {
+                setUiText(typeSwitch, 'inputControls.code');
             }
-            updateSourceOnlyIndicator(targetCell.inputCard, targetCell.code, targetCell.type, newLang);
-        }
-        langSwitch.addEventListener('change', () => {
-            if (cell) updateCellLangBadge(cell, langSwitch.value);
+            typeSwitch.classList.toggle('markdown-active', isMarkdown);
+            textarea.spellcheck = isMarkdown;
+            textarea.dir = isMarkdown ? 'auto' : 'ltr';
+            const meta = _langMeta.find(l => l.id === language);
+            if (![...langSwitch.options].some(o => o.value === language)) {
+                const text = !meta || meta.abbrev === meta.label ? (meta?.label || language) : `${meta.abbrev} - ${meta.label}`;
+                langSwitch.add(new Option(text, language));
+            }
+            langSwitch.value = language;
+            const abbrev = actions.querySelector('.language-selector-abbrev');
+            if (abbrev) abbrev.textContent = meta ? meta.abbrev : language;
+            updateSourceOnlyIndicator(inputCard, textarea.value, type, language);
+        };
+        if (draft) textarea.value = draft.code;
+        state.setMode(draft ? draft.type : state.type, draft ? draft.language : state.language);
+        fitEditorHeight(textarea);
+
+        langSwitch.addEventListener('change', () => state.setMode(state.type, langSwitch.value));
+        typeSwitch.addEventListener('click', () => {
+            state.setMode(state.type === 'markdown' ? 'code' : 'markdown', state.language);
         });
 
-        // Apply language to all code cells (skip cells with %% magic)
+        // Apply language to all code cells (skip cells with %% magic). This is
+        // a notebook-wide command, so it applies at once; open editors of the
+        // cells it changes take the language too.
         actions.querySelector('.cell-lang-apply-all').addEventListener('click', () => {
-            const newLang = langSwitch.value;
+            const newLang = state.language;
             for (const c of window._cells) {
                 if (c.type === 'markdown') continue;
                 if (c.code && c.code.match(/^%%\w+/)) continue;
-                updateCellLangBadge(c, newLang);
+                setCellLanguage(c, newLang);
+                syncOpenEditor(c);
+                const st = editorStates.get(c.inputCard.querySelector('.cell-editor'));
+                if (st) st.setMode(st.type, newLang);
             }
             // Also update the main language selector
             if (langSelector) langSelector.value = newLang;
             if (window.kernelManager) window.kernelManager.setLanguage(newLang);
             if (window.notifyComposerContextChanged) window.notifyComposerContextChanged();
+            collectEditorDrafts();
             saveCellsToSession();
         });
-
-        // Type switch button
-        typeSwitch.addEventListener('click', () => {
-            if (cell) {
-                cell.type = cell.type === 'markdown' ? 'code' : 'markdown';
-                if (cell.type === 'markdown') {
-                    typeSwitch.textContent = 'Md';
-                    typeSwitch.removeAttribute('data-i18n');
-                } else {
-                    setUiText(typeSwitch, 'inputControls.code');
-                }
-                typeSwitch.classList.toggle('markdown-active', cell.type === 'markdown');
-                textarea.spellcheck = cell.type === 'markdown';
-                textarea.dir = cell.type === 'markdown' ? 'auto' : 'ltr';
-                updateSourceOnlyIndicator(inputCard, textarea.value, cell.type, langSwitch.value);
-            }
-        });
-        typeSwitch.classList.toggle('markdown-active', cellType === 'markdown');
 
         // While another run is busy, say so and keep the editor open with
         // the draft, before anything is closed (like the composer). Markdown
         // only re-renders, so it is not held back.
         const busy = (below) => {
-            const c = window._cells.find(x => x.id === cellId);
-            if (executingRuns === 0 || (!below && c && c.type === 'markdown')) return false;
+            if (executingRuns === 0 || (!below && state.type === 'markdown')) return false;
             notify('app.notices.runBusy');
             textarea.focus();
             return true;
         };
+
+        // Cancel and Escape discard the draft and show the cell's code as it
+        // is now, which may be newer than when the editor was opened.
+        const cancelEdit = () => exitEditMode(inputCard, cellId, '', false);
 
         actions.querySelector('.cell-run-btn').addEventListener('click', () => {
             if (busy(false)) return;
@@ -715,7 +795,7 @@
         });
 
         actions.querySelector('.cell-cancel-btn').addEventListener('click', () => {
-            exitEditMode(inputCard, cellId, currentCode, false);
+            cancelEdit();
         });
 
         textarea.addEventListener('keydown', (e) => {
@@ -725,16 +805,23 @@
                 exitEditMode(inputCard, cellId, textarea.value.trim(), true);
             }
             if (e.key === 'Escape') {
-                exitEditMode(inputCard, cellId, currentCode, false);
+                cancelEdit();
             }
         });
         // Tab indents. Escape keeps its meaning here (cancel the edit), so
         // the way out that keeps the draft is Ctrl+M (keyboard_focus.js).
         if (window.SciTabIndent) window.SciTabIndent.attach(textarea, { escapeThenTab: false });
 
-        textarea.focus();
+        if (!draft) textarea.focus();
     }
 
+    /**
+     * Close a cell's editor. `code` is the text being run, and the draft's type
+     * and language are applied with it. When it is empty (Cancel, Escape, or
+     * Run with nothing in the editor) the whole draft is dropped and the cell
+     * keeps and shows its current code, type and language; the stored copy of
+     * the draft is dropped too, so that it cannot come back.
+     */
     function exitEditMode(inputCard, cellId, code, shouldRun) {
         inputCard.classList.remove('editing');
 
@@ -742,19 +829,31 @@
         if (actions) actions.remove();
 
         const cell = window._cells.find(c => c.id === cellId);
+        const textarea = inputCard.querySelector('.cell-editor');
+        const state = editorStates.get(textarea);
+        if (code && cell && state) {
+            cell.code = code;
+            cell.type = state.type;
+            if (state.language !== (cell.language || 'python')) setCellLanguage(cell, state.language);
+        }
         const cellType = cell ? cell.type : 'code';
 
         inputCard.classList.toggle('card-markdown', cellType === 'markdown');
 
-        const textarea = inputCard.querySelector('.cell-editor');
         const pre = document.createElement('pre');
         pre.dir = cellType === 'markdown' ? 'auto' : 'ltr';
         if (cellType === 'markdown') pre.className = 'md-source';
         const language = cell ? cell.language : (inputCard.dataset.language || 'python');
-        setPreHighlighted(pre, code, language, cellType === 'markdown');
+        const shown = code || (cell && cell.code) || '';
+        if (cell && cell.draft !== undefined) {
+            cell.draft = undefined;
+            draftsUnsaved = true; // until a save without it succeeds
+        }
+        inputCard.querySelector('.cell-draft-unsaved')?.remove();
+        setPreHighlighted(pre, shown, language, cellType === 'markdown');
         const hadFocus = !!textarea && textarea === document.activeElement;
         if (textarea) textarea.replaceWith(pre);
-        updateSourceOnlyIndicator(inputCard, code, cellType, language);
+        updateSourceOnlyIndicator(inputCard, shown, cellType, language);
         // Keyboard: leaving the editor (Escape, Ctrl+Enter, a button) puts
         // focus back on the cell, not on the page.
         const active = document.activeElement;
@@ -769,6 +868,8 @@
 
         if (shouldRun && code) {
             reRunCell(cellId, code);
+        } else if (!code && draftsUnsaved) {
+            saveDrafts();
         }
     }
 
@@ -1558,6 +1659,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                         name: c.name || '',
                         lastOutput: c.lastOutput || '',
                         lastOutputHtml: c.lastOutputHtml || '',
+                        draft: c.draft,
                     }));
                     window._cells.length = 0;
                     window._cellCounter = 0;
@@ -1590,6 +1692,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                             name: saved.name || '',
                             lastOutput,
                             lastOutputHtml,
+                            draft: savedDraft(saved.draft),
                             inputCard: inputCard,
                             outputCard: outputCard
                         };
@@ -1613,6 +1716,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                             outputCard.remove();
                             cell.outputCard = null;
                         }
+                        if (cell.draft !== undefined) enterEditMode(inputCard, cellId, cell.draft);
                     }
 
                     nb.cells = [...window._cells];
@@ -1663,6 +1767,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 name: saved.name || '',
                 lastOutput,
                 lastOutputHtml,
+                draft: savedDraft(saved.draft),
                 inputCard: inputCard,
                 outputCard: outputCard
             };
@@ -1689,6 +1794,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
                 outputCard.remove();
                 cell.outputCard = null;
             }
+            if (cell.draft !== undefined) enterEditMode(inputCard, cellId, cell.draft);
         }
 
         // Update session manager cell counter
@@ -1701,6 +1807,72 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
 
     // ---- Auto-save: beforeunload + periodic timer ----
 
+    // Save what every open, changed cell editor holds as its cell's draft.
+    // A draft is never runnable code: only Run in the editor makes it
+    // cell.code, and Cancel or Escape discards it. An editor stays open in
+    // its hidden notebook after a switch, and cell IDs restart in every
+    // notebook, so the cell is found by its card, not by ID.
+    // Sets draftsUnsaved if any draft changed.
+    function collectEditorDrafts() {
+        const nm = window.notebookManager;
+        const cells = [...(window._cells || [])];
+        for (const nb of (nm ? nm.getNotebooks() : [])) {
+            if (!nb.isActive) cells.push(...(nb.cells || []));
+        }
+        for (const editor of document.querySelectorAll('.cell-editor')) {
+            const card = editor.closest('.card-input');
+            const cell = card && cells.find(c => c.inputCard === card);
+            if (!cell) continue;
+            const draft = editorDraft(editor);
+            if (JSON.stringify(draft) !== JSON.stringify(cell.draft)) {
+                cell.draft = draft;
+                draftsUnsaved = true;
+            }
+        }
+    }
+
+    // True from any draft change until a session save that includes it
+    // succeeds, so a failed save is retried on every auto-save tick.
+    let draftsUnsaved = false;
+    let draftSaveFailures = 0; // in a row, on auto-save ticks
+
+    function saveDrafts() {
+        try {
+            saveCellsToSession(); // clears draftsUnsaved when it succeeds
+        } catch (e) {
+            console.error('Failed to save cell drafts:', e);
+        }
+    }
+
+    function autoSaveDrafts() {
+        collectEditorDrafts();
+        if (draftsUnsaved) saveDrafts();
+        draftSaveFailures = draftsUnsaved ? draftSaveFailures + 1 : 0;
+        showDraftSaveState();
+    }
+
+    // When saving keeps failing, every editor with a draft says so until a
+    // save succeeds; it is announced once.
+    function showDraftSaveState() {
+        const failing = draftSaveFailures >= 2;
+        let drafts = 0;
+        for (const editor of document.querySelectorAll('.cell-editor')) {
+            const card = editor.closest('.card-input');
+            const note = card.querySelector('.cell-draft-unsaved');
+            const show = failing && editorIsDirty(editor);
+            if (show) drafts++;
+            if (show && !note) {
+                const el = document.createElement('div');
+                el.className = 'cell-draft-unsaved';
+                setUiText(el, 'app.notices.draftNotSaved');
+                editor.after(el);
+            } else if (!show && note) {
+                note.remove();
+            }
+        }
+        if (drafts && draftSaveFailures === 2) notify('app.notices.draftNotSaved');
+    }
+
     window.addEventListener('beforeunload', () => {
         if (window._clearingSession) return; // Skip save during Clear History
         // Save main input draft
@@ -1712,38 +1884,22 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             }
         } catch (e) { /* sessionStorage unavailable */ }
 
-        // Commit any in-progress cell edit
-        const editor = document.querySelector('.cell-editor');
-        if (editor) {
-            const card = editor.closest('.card-input');
-            const cellId = card ? parseInt(card.dataset.cellId) : -1;
-            const cell = (window._cells || []).find(c => c.id === cellId);
-            if (cell) cell.code = editor.value.trim();
-        }
+        // Keep any in-progress cell edits as drafts
+        collectEditorDrafts();
 
         saveCellsToSession();
     });
 
-    // Periodic auto-save every 30 seconds (commits in-progress cell edits)
-    setInterval(() => {
-        const editor = document.querySelector('.cell-editor');
-        if (editor) {
-            const card = editor.closest('.card-input');
-            const cellId = card ? parseInt(card.dataset.cellId) : -1;
-            const cell = (window._cells || []).find(c => c.id === cellId);
-            if (cell && editor.value.trim() !== cell.code) {
-                cell.code = editor.value.trim();
-                saveCellsToSession();
-            }
-        }
-    }, 30000);
+    // Periodic auto-save every 30 seconds (keeps in-progress cell edits as drafts)
+    setInterval(autoSaveDrafts, 30000);
 
     // ---- Save cells to session ----
 
     function saveCellsToSession() {
+        let saved = true;
         if (window.sessionManager) {
             window.sessionManager.session.cellCounter = window._cellCounter;
-            window.sessionManager.saveCells(window._cells);
+            saved = window.sessionManager.saveCells(window._cells);
             // Also save Prolog VFS state if kernel is active
             window.sessionManager.savePrologState();
             // Save SharedVFS state for cross-kernel file persistence
@@ -1753,8 +1909,9 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         // collection returns to one notebook (for example after Close).
         if (window.notebookManager && (window.notebookManager.hasMultipleNotebooks()
             || window.notebookManager.hasStoredState())) {
-            window.notebookManager.saveState();
+            saved = window.notebookManager.saveState(); // writes the whole session again
         }
+        if (saved !== false) draftsUnsaved = false;
     }
 
     // ---- Render Jupyter outputs from .ipynb import ----
@@ -2552,9 +2709,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         const cell = match.cell;
         cell.code = cell.code.slice(0, match.startIdx) + replacement + cell.code.slice(match.startIdx + query.length);
 
-        // Re-render the card's code
-        const pre = cell.inputCard.querySelector('pre');
-        if (pre) setPreHighlighted(pre, cell.code, cell.language || 'python', cell.type === 'markdown');
+        showCellCode(cell);
 
         saveCellsToSession();
         runSearch();
@@ -2573,10 +2728,7 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
             affectedCells.add(match.cell);
         }
 
-        for (const cell of affectedCells) {
-            const pre = cell.inputCard.querySelector('pre');
-            if (pre) setPreHighlighted(pre, cell.code, cell.language || 'python', cell.type === 'markdown');
-        }
+        for (const cell of affectedCells) showCellCode(cell);
 
         saveCellsToSession();
         runSearch();
@@ -2635,6 +2787,8 @@ if 'matplotlib' in sys.modules and not getattr(sys.modules.get('matplotlib'), '_
         escapeHtml: escapeHtml,
         highlightCode: highlightCode,
         setPreHighlighted: setPreHighlighted,
+        showCellCode: showCellCode,
+        syncOpenEditor: syncOpenEditor,
         isSourceOnlyCell: isSourceOnlyCell,
         updateSourceOnlyIndicator: updateSourceOnlyIndicator
     };

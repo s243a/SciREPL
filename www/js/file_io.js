@@ -3354,19 +3354,16 @@ class FileIO {
 
         // Cell-level dropdowns (existing cells in the DOM)
         document.querySelectorAll('.cell-lang-switch').forEach(sel => {
+            // Always keep the editor's current language: Run applies it.
             const curVal = sel.value;
             sel.innerHTML = '';
-            for (const l of meta) {
+            for (const l of FileIO.LANGUAGE_META.filter(x => enabled.has(x.id) || x.id === curVal)) {
                 const opt = document.createElement('option');
                 opt.value = l.id;
                 opt.textContent = FileIO.languageChoiceText(l);
                 sel.appendChild(opt);
             }
-            if (enabled.has(curVal)) {
-                sel.value = curVal;
-            } else {
-                sel.value = meta[0].id;
-            }
+            sel.value = curVal;
             this._syncLanguageAbbrev(sel);
         });
     }

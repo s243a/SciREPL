@@ -650,6 +650,7 @@
     "app.errors.failedToLoadLanguage": "{language} konnte nicht geladen werden: {message}",
     "app.notices.runBusy": "Warte, bis die laufende Ausführung fertig ist. Dein Code bleibt im Eingabefeld.",
     "app.notices.runCancelledNotebookChanged": "Nicht ausgeführt: Das Notizbuch wurde gewechselt, während die Sprache geladen wurde. Dein Code bleibt im Eingabefeld.",
+    "app.notices.draftNotSaved": "Eine nicht abgeschlossene Zellbearbeitung konnte auf diesem Gerät nicht gespeichert werden. Lass die App geöffnet oder kopiere den Text an einen sicheren Ort.",
     "app.notices.runAllStoppedNotebookChanged": "Ausführung angehalten: Du hast das Notizbuch gewechselt. Die übrigen Zellen wurden nicht ausgeführt.",
     "app.output.truncated": "\n… (Ausgabe gekürzt, insgesamt {length} Zeichen)",
     "app.output.errorFallback": "Fehler",
