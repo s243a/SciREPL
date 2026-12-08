@@ -117,7 +117,7 @@ class SessionManager {
             // cell as never run. Restore sanitizes the HTML before rendering.
             lastOutput: c.lastOutput || '',
             lastOutputHtml: c.lastOutputHtml || '',
-            draft: c.draft // unsaved editor text; never runnable code
+            draft: c.draft // unsaved editor text, type and language; never runnable
         }));
         this.save();
     }

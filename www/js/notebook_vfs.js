@@ -382,6 +382,10 @@ class NotebookVFS {
             cell.inputCard.dataset.language = cell.language;
         }
 
+        if (['language', 'type'].includes(changedProp)) {
+            window._appInternals?.syncOpenEditor?.(cell);
+        }
+
         if (['code', 'language', 'type'].includes(changedProp) &&
             cell.inputCard && window._appInternals?.updateSourceOnlyIndicator) {
             window._appInternals.updateSourceOnlyIndicator(
@@ -1004,10 +1008,12 @@ class WorkbookVFS {
                 return true;
             case '.language':
                 cell.language = value.trim();
+                window._appInternals?.syncOpenEditor?.(cell);
                 clearSourceOnlyCellOutput(cell);
                 return true;
             case '.type':
                 cell.type = value.trim();
+                window._appInternals?.syncOpenEditor?.(cell);
                 clearSourceOnlyCellOutput(cell);
                 return true;
             case '.name': cell.name = value.trim(); return true;

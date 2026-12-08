@@ -148,7 +148,7 @@ const URL = `http://localhost:${PORT}/`;
             ]);
         });
         const draftState = () => page.evaluate(() => {
-            const pick = (c) => c ? { code: c.code, draft: c.draft } : null;
+            const pick = (c) => c ? { code: c.code, draft: c.draft?.code } : null;
             return { cell: pick(window._cells[0]), saved: pick(window.sessionManager.getSavedCells()[0]),
                 shown: window._cells[0]?.inputCard.querySelector('pre')?.textContent };
         });
@@ -299,7 +299,7 @@ const URL = `http://localhost:${PORT}/`;
             .filter((nb) => nb.name.startsWith('Editor '))
             .map((nb) => {
                 const c = (nb.isActive ? window._cells : nb.cells)[0];
-                return [nb.name.slice(-1), [c.code, c.draft ?? null, c.inputCard.querySelector('.cell-editor')?.value ?? null]];
+                return [nb.name.slice(-1), [c.code, c.draft?.code ?? null, c.inputCard.querySelector('.cell-editor')?.value ?? null]];
             })));
         const expectCells = async (name, want) => {
             const got = await cellsNow();
@@ -404,6 +404,102 @@ const URL = `http://localhost:${PORT}/`;
         await editor.press('Escape');
         const latest = await page.evaluate(() => window._cells[0].inputCard.querySelector('pre').textContent);
         testLog('Escape then shows the newer /nb/ code', latest === 'print("w2")', latest);
+
+        // ── Test: the editor's type and language are part of the draft ──
+        // They used to change the cell at once, so Run All ran a Markdown
+        // cell's old text as code after Md was switched to Code.
+
+        console.log('14. Testing the editor\'s Md/Code and language controls...');
+
+        await page.evaluate(() => { window.notebookManager.createNotebook({ name: 'Modes' }); });
+        await openNotebook('Modes');
+        const MD = 'print("markdown ran")';
+        await page.evaluate((md) => window.importCells([
+            { code: md, type: 'markdown', language: 'python' },
+            { code: 'print("below")', type: 'code', language: 'python' },
+        ]), MD);
+        // cell 1: [type, language, code, shown as Markdown], its draft, and the open editor's controls
+        const modes = () => page.evaluate(() => {
+            const c = window._cells[0];
+            const ed = c.inputCard.querySelector('.cell-editor');
+            return {
+                cell: [c.type, c.language, c.code, !!c.outputCard?.classList.contains('card-markdown-output')],
+                draft: c.draft ? [c.draft.type, c.draft.language, c.draft.code] : null,
+                editor: ed ? [c.inputCard.querySelector('.cell-type-switch-btn').classList.contains('markdown-active') ? 'markdown' : 'code',
+                    c.inputCard.querySelector('.cell-lang-switch').value, ed.value] : null,
+            };
+        });
+        const expectModes = async (name, cell, draft = null, ed = draft) => {
+            const got = await modes();
+            testLog(name, JSON.stringify(got) === JSON.stringify({ cell, draft, editor: ed }), JSON.stringify(got));
+        };
+        // Record what is sent to a kernel during Run All.
+        const runAllSent = () => page.evaluate(async () => {
+            const km = window.kernelManager;
+            const sent = [];
+            const isReady = km.isReady;
+            km.isReady = function (l) { sent.push(l); return isReady.call(this, l); };
+            try { await window.runAllCells(); } finally { km.isReady = isReady; }
+            return { sent: [...new Set(sent)], out: window._cells.map((c) => c.lastOutput || '') };
+        });
+        const mdCell = ['markdown', 'python', MD, true];
+        const NEW = 'console.log("js " + 1)';
+        const changeAll = async () => {
+            await editFirst(NEW);
+            await page.locator('.cell-type-switch-btn:visible').click();
+            await page.locator('.cell-lang-switch:visible').selectOption('javascript');
+        };
+        const jsDraft = ['code', 'javascript', NEW];
+
+        // Only the type toggled: the old Markdown text must not run as code.
+        await editFirst();
+        await page.locator('.cell-type-switch-btn:visible').click();
+        let ran = await runAllSent();
+        testLog('Markdown switched to Code in the editor: Run All does not execute it',
+            ran.out[0] === '' && ran.out[1].trim() === 'below', JSON.stringify(ran));
+        await page.evaluate(() => window.__autoSave());
+        await expectModes('Auto-save keeps the type switch as a draft; the cell stays Markdown', mdCell, ['code', 'python', MD]);
+        await editor.press('Escape');
+        await expectModes('Escape discards the type switch', mdCell);
+
+        for (const how of ['Cancel', 'Escape']) {
+            await changeAll();
+            ran = await runAllSent();
+            await page.evaluate(() => window.__autoSave());
+            testLog(`Text, type and language changed (${how}): Run All uses none of them`,
+                ran.out[0] === '' && !ran.sent.includes('javascript'), JSON.stringify(ran));
+            await expectModes(`Text, type and language changed (${how}): all three are in the draft`, mdCell, jsDraft);
+            if (how === 'Cancel') await page.locator('.cell-cancel-btn:visible').click();
+            else await editor.press('Escape');
+            await expectModes(`${how} discards text, type and language`, mdCell);
+        }
+
+        await changeAll();
+        await reload();
+        await expectModes('Reload restores text, type and language as a draft', mdCell, jsDraft);
+        await editor.press('Shift+Enter');
+        await page.waitForFunction(() => /js 1/.test(window._cells[0].lastOutput || ''), null, { timeout: TIMEOUT });
+        await expectModes('Run applies text, type and language together', ['code', 'javascript', NEW, false]);
+
+        await editFirst('print("py " + "2")');
+        await page.locator('.cell-lang-switch:visible').selectOption('python');
+        await page.evaluate(() => { window._cells[1].lastOutput = ''; });
+        await page.locator('.cell-run-below-btn:visible').click();
+        await page.waitForFunction(() => /py 2/.test(window._cells[0].lastOutput || '')
+            && /below/.test(window._cells[1].lastOutput || ''), null, { timeout: TIMEOUT });
+        await expectModes('Run All Below applies text and language together', ['code', 'python', 'print("py " + "2")', false]);
+
+        // An unchanged editor follows /nb/ writes to the type and language.
+        await editFirst();
+        await page.evaluate(() => {
+            window.notebookVFS._setCellProperty(0, '.language', 'bash');
+            window.notebookVFS._setCellProperty(0, '.type', 'markdown');
+            window.__autoSave();
+        });
+        const followed = await modes();
+        testLog('An unchanged editor follows /nb/ type and language writes', followed.draft === null
+            && followed.cell.slice(0, 2).join() === 'markdown,bash' && followed.editor.slice(0, 2).join() === 'markdown,bash',
+            JSON.stringify(followed));
 
         // --- Summary ---
         console.log('\n' + '='.repeat(50));
