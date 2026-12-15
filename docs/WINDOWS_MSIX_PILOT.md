@@ -748,8 +748,8 @@ inputs below):
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
 3. **Verify the release candidate.** Done in run 9, enough for a Private
-   audience submission (dot); DOCX and R offline after the upgrade remain
-   unproven (see below). Partner Center account, reserved name
+   audience submission (dot); DOCX and R offline after the upgrade were
+   proven in run 12 (see below). Partner Center account, reserved name
    and manifest identity; the x64 package pinned by commit and hash; local
    WACK on it (a precheck, not Store certification; if **Blocked
    executables** is again the only optional failure, record it: Microsoft
@@ -1061,7 +1061,9 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
 - Partner Center account (individual registration is free), publisher display
   name, reserved product name, and the three identity values above.
 - A written justification for the `runFullTrust` restricted capability.
-- Private-audience tester list for the first certified submission.
+- Visibility: **Public, direct link only** (not discoverable in Store search),
+  with the **manual publishing hold** in Submission options. No private
+  tester list: the plan after run 9 replaced the Private audience submission.
 - Listing: screenshots, privacy and support URLs, descriptions, reviewer
   notes (offline bundled kernels; optional downloads behind prompts; data
   removed on uninstall).
