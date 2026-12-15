@@ -14,7 +14,11 @@ deferred past release. Run 5 retested those fixes (and #151–#155) on package
 A only, without WACK or an upgrade: a regression pass, not a release pass.
 The name SciREPL is reserved in Partner Center, and run 9 (December 1) built
 and tested a candidate with that identity end to end (see **Pilot run 9**).
-No submission exists yet.
+Update, December 14: runs 10 and 11 found fixes needed before release
+(#160–#163). Run 12 tested `7ea4158` end to end, including offline after the
+upgrade, and its A is the upload candidate for the Public, direct-link-only
+submission, pending review (see **Pilot run 12**). The Partner Center draft
+still holds run 11's A, which must be replaced; nothing has been submitted.
 The broader proposal is in [WINDOWS_STORE_PROPOSAL.md](WINDOWS_STORE_PROPOSAL.md);
 the pilot sequence is planned in draft PR #134.
 
@@ -744,8 +748,8 @@ inputs below):
    so install and WACK results tie back to the exact upload candidate.
    Store distribution needs no paid signing certificate: the Store signs.
 3. **Verify the release candidate.** Done in run 9, enough for a Private
-   audience submission (dot); DOCX and R offline after the upgrade remain
-   unproven (see below). Partner Center account, reserved name
+   audience submission (dot); DOCX and R offline after the upgrade were
+   proven in run 12 (see below). Partner Center account, reserved name
    and manifest identity; the x64 package pinned by commit and hash; local
    WACK on it (a precheck, not Store certification; if **Blocked
    executables** is again the only optional failure, record it: Microsoft
@@ -894,9 +898,95 @@ Reviewed by dot: accepted for a Private audience submission once the listing
 and declarations are checked, without repeating the pilot. Run 9's A was the
 upload candidate for version 1.5.0, identified
 by the SHA-256 above; B is a local upgrade test and is never uploaded.
-**Superseded:** the keyboard fix changes the app, so run 10's A replaces it
-as the upload candidate, and the submission goes out Public, direct link only
-(see **The plan after run 9** above). Run 9 is evidence for the old build.
+**Superseded:** the keyboard fix changes the app, so a later run's A replaces
+it as the upload candidate (run 12, below), and the submission goes out
+Public, direct link only (see **The plan after run 9** above). Run 9 is
+evidence for the old build.
+
+### Pilot run 10 (December 3–6, 2026), the keyboard fix (#159)
+
+Same machine and account, Windows-drive clone at `37da4d1` (#159 merged).
+Run folder `C:\scirepl-store-pilot\run-10`. Steps 1–6 and the keyboard
+checks in the installed app; no offline checks and no upgrade.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `37da4d1`, with the Partner Center identity |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64.msix`, SHA-256 `E2293BCEF07AB9DA383CFC992D561CFE22DA29DEE2A7B31F0596D6F5B666B3A6` |
+| 3. Signing | Certificate `2892E2A7…C2850167` |
+| 5. WACK on A | Overall `PASS` (twice: December 3 and 5); optional **Blocked executables** failed, as in every run |
+| 6. Install A | `SignatureKind 'Developer'`, installed block map equals `signed.json` A (`FB4AD651…9F4B092F`) |
+| Keyboard | The run found more keyboard blockers: the cell buttons were not visible when focused, the notebook list could not be reached by keyboard, and a notice was easy to miss. The owner wanted arrow keys within groups. Fixed in **#160** (Tab between sections, arrows within, Shift+F10 actions menu), then **#161** (composer and run races) and **#162** (a run's `/nb/` pinned to its notebook) |
+| Cleanup | Package and certificate removed (December 6) |
+
+Signed package SHA-256 (unsigned → signed): A `E2293BCE…B666B3A6` →
+`CCB6110D…6C6960C8`, B `C54382B8…DD376DC4` → `9CA50706…0ED73953`.
+**Superseded** by run 11: #160–#162 change the app.
+
+### Pilot run 11 (December 5–8, 2026), superseded before the offline checks
+
+Same machine and account, Windows-drive clone at `717e8ed` (#162 merged),
+updated with Cygwin's Git. Run folder `C:\scirepl-store-pilot\run-11`.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0, B 1.5.1, both from `717e8ed`; 60/60 packaged tests each |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64.msix`, SHA-256 `6B1F860836A3CE9AC083F44007D03A84557EE7DB31D11BA6A9951321BB1A28FC`. **Uploaded to the Partner Center draft; must be replaced** by run 12's A before the submission |
+| 3. Signing | Certificate `6B675F1F…B9B49DD1` |
+| 5. WACK on A | Overall `PASS`; optional **Blocked executables** failed |
+| 6. Install A | Installed, but the app **would not start**, from the Start menu or by `Invoke-CommandInDesktopPackage`: a crash in `C:\Windows\System32\daxexec.dll` (0xc0000005). Run 8's rehearsal package, with identical binaries under another identity, started normally. Windows had not restarted since November 15, and a restart requested on December 7 never completed. After a real restart (`shutdown /r /f`) the same install started normally. Cause: state in the long-running Windows session, not the package or its identity. Then reinstalled with step 6: block map equals `signed.json` A (`819EB62E…6F8EABAA`) |
+| Scripts | Run from a normal window with `&`, the Appx compatibility session failed to load. `pwsh -NoProfile -File <step> -Run <folder>` works and is how runs 11 and 12 ran every step |
+| Checks in the app | An R `nb_write()` to another cell seemed to fail: it worked, but that cell was open for editing, and the editor's auto-save wrote its old text back within 30 seconds. Auto-save and the page-close save also looked cells up by ID in the active notebook, so an editor left open in one notebook could overwrite the cell with the same number in another; this replaced the formula in `store-canary`. Fixed in **#163** (editor drafts kept apart from the code that runs) |
+| Cleanup | Package and certificate removed (December 8), before run 12 |
+
+Signed package SHA-256 (unsigned → signed): A `6B1F8608…BB1A28FC` →
+`95ED21AE…17C9036D`, B `FD294B22…BBDFCA29` → `6806CA70…F083E789`.
+**Superseded** by run 12: #163 changes the app. The offline checks and the
+upgrade (steps 7–9) were not run.
+
+### Pilot run 12 (December 8–14, 2026), the upload candidate
+
+Same machine and account, Windows-drive clone at `main` `7ea4158` (#163
+merged), updated with Cygwin's Git; clean tree. Run folder
+`C:\scirepl-store-pilot\run-12`. The identity was read from run 11's
+`identity.json` (Partner Center values, not in this repository). Steps 1–9,
+dot's draft check and the checks in the installed app. Cleanup is held until
+this record is reviewed.
+
+| Step | Result |
+| --- | --- |
+| 1–2. Packages | A 1.5.0 `SciREPL-1.5.0.0-x64.msix`, B 1.5.1 `SciREPL-1.5.1.0-x64-upgrade-test.msix`, both from `7ea4158`; 60/60 packaged tests each; 493 files matched by path and bytes in each. B: `upgrade-test package: 1.5.0 -> 1.5.1 at 7ea4158…; only the version raise differs from the commit` |
+| Upload candidate | `upload\SciREPL-1.5.0.0-x64.msix`, SHA-256 `FC6170554D42FB66B7304F30A655F72C63D62BAF30136C5765C02DDE863104AF`, commit `7ea4158`, `uploadable: true`, `placeholder: false` |
+| 3. Signing | Identity checked against both manifests (x64; A 1.5.0.0, B 1.5.1.0). Certificate `033DA550…C067012F`; `signed.json` complete; upload candidate unchanged |
+| 4. Baseline | 194 portable files |
+| 5. WACK on A | Overall `PASS`; optional **Blocked executables** failed, as in every run |
+| 6. Install A | `SignatureKind 'Developer'`, installed block map equals `signed.json` A (`6D75353A…7B57AD62`). The app started normally (Windows had restarted in the meantime) |
+| Draft check (dot) | Two new notebooks, each with a first cell of different Python, both with the same `In [N]` number. An unrun edit in `draft-one`'s cell 1 left `draft-two` unchanged after 40 seconds. After closing and reopening the app, `draft-one` reopened its editor with the edit and `draft-two` was unchanged. Cancel restored the committed code, and Run All ran it (`one`), not the draft. **Pass** |
+| Separate data | `portable-canary` absent. **Pass** |
+| `store-canary` | Python `print(6*7)` → `42`, Markdown `$e^{i\pi}+1=0$` rendered, R `mean(c(10, 20, 30))` → `[1] 20` (R downloaded and cached). DOCX export opened in Word with all three cells. **Pass** |
+| Settings | Theme changed. Auto-download runtimes left off (the default). **Install recommended R packages** turned on, then R restarted online so ggplot2 and dplyr were downloaded before going offline |
+| Shift+F10 | Moved the R cell up and back down; focus stayed on that cell both times. **Pass** |
+| Notebook switch during Run All | The batch stops and the notice "Run stopped: you switched notebooks. The remaining cells were not run." appears above the input bar. `store-canary` finishes too fast to switch in time; checked with the family-tree workbook. **Pass**, but the notice is one line for 6 seconds and easy to miss (owner: acceptable for 1.5.0) |
+| R `nb_write()` | In `draft-two`, `nb_write("In[2]", ".code", "print('changed by R')")` changed cell 2's code (its output stays until it is run); cell 1, `draft-one` and `store-canary` unchanged (also read back from the saved session). **Pass** |
+| 7. Offline, A | Offline check passed (cable and Wi-Fi off). Cold start: `store-canary` cells, R with no prompt, DOCX export. **Pass** |
+| 8. Upgrade to B, offline | Offline check passed before and after the upgrade. `SignatureKind 'Developer'`, installed block map equals `signed.json` B (`3D87F84F…5FBD184A`); 1.5.0.0 → 1.5.1.0. Cold start offline: notebooks, theme and the R packages setting kept; R with no prompt and a new DOCX. **Pass**: this closes run 9's gap |
+| 9. Profiles | Portable profile unchanged; Store profile in the package's `LocalCache\Roaming\SciREPL-Free-Store` |
+| Upload check | After the run, the MSIX's hash was still `FC617055…863104AF`, equal to `candidate.json` |
+| Cleanup | Held for review |
+
+Signed package SHA-256 (unsigned → signed): A `FC617055…863104AF` →
+`8F50C376…4D233F30`, B `2E9408EC…BA2A3541` → `922A383A…DD2156EF`.
+
+Also checked outside the pilot (not evidence for the package): the same
+commit's app, run from source under Linux Electron 43.8.6 and in Chromium,
+stops Run All on a notebook switch and shows the notice. A JavaScript cell
+that awaits also captured an unrelated app log line in its output; minor,
+for after 1.5.0.
+
+**Upload candidate for 1.5.0:** run 12's untouched unsigned A, commit
+`7ea4158`, SHA-256 `FC6170554D42FB66B7304F30A655F72C63D62BAF30136C5765C02DDE863104AF`.
+It replaces run 11's A in the Partner Center draft. B is a local upgrade test
+and is never uploaded. Not cleared for upload until this record is reviewed.
 
 ### Other checks before inviting testers
 
@@ -971,7 +1061,9 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
 - Partner Center account (individual registration is free), publisher display
   name, reserved product name, and the three identity values above.
 - A written justification for the `runFullTrust` restricted capability.
-- Private-audience tester list for the first certified submission.
+- Visibility: **Public, direct link only** (not discoverable in Store search),
+  with the **manual publishing hold** in Submission options. No private
+  tester list: the plan after run 9 replaced the Private audience submission.
 - Listing: screenshots, privacy and support URLs, descriptions, reviewer
   notes (offline bundled kernels; optional downloads behind prompts; data
   removed on uninstall).
