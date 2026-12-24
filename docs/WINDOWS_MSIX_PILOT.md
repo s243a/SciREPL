@@ -1070,10 +1070,17 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
 - Privacy policy URL for the Windows Store app:
   `https://s243a.github.io/SciREPL/help/privacy/windows/` (#165). The 1.5.0
   package's in-app privacy page shows the general Free policy, which is
-  accurate for it but has no Windows section. Store policy 10.5.1 requires
-  only the Partner Center URL (an in-app link is optional); the App Developer
-  Agreement's wording on this was not checked. **Next package:** link the
-  Windows policy from the app, or sooner if certification asks for it.
+  accurate for it but has no Windows section. Store policy 10.5.1 asks for
+  the Partner Center URL and calls an in-app link optional, but the App
+  Developer Agreement requires a prominent policy link available at or before
+  personal information is collected, giving an in-app link as an example
+  (dot, December 2026). The offline in-app disclosure plus the Store URL is
+  accepted for 1.5.0. **Next package:** link the Windows policy from the app,
+  or sooner if certification asks for it.
+- Privacy contact: `SciREPL@proton.me`, a separate mailbox with no AI
+  connector. GitHub private vulnerability reporting (enabled December 24,
+  2026) is for security reports only. Identifiable privacy requests are
+  handled by the owner, never passed to AI tools; only redacted text may be.
 - Before submitting, open the privacy URL the submission preview actually
   links and check it matches the Windows build. The indexed public Free
   privacy policy still described DOCX export as a CDN download when last

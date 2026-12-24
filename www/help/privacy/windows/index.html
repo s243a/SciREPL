@@ -9,7 +9,7 @@
 
 <section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
 <h2>Summary</h2>
-<p>SciREPL runs your code on your own device. It has no account, no analytics, no crash reporting and no advertising. The developer does not collect, receive or store your notebooks, files, settings or any personal information. SciREPL contacts the internet only to download things you ask for, or when code you write makes a request. The services those requests go to receive standard request information, such as your IP address, as described below.</p>
+<p>SciREPL runs your code on your own device. It has no account, no analytics, no crash reporting and no advertising. The app does not send your notebooks, files, settings or any personal information to the developer. If you contact the developer, you choose what to send (see <a href="#contact">Contact</a>). SciREPL contacts the internet only to download things you ask for, or when code you write makes a request. The services those requests go to receive standard request information, such as your IP address, as described below.</p>
 </section>
 
 <section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
@@ -51,7 +51,7 @@
 
 <section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
 <h2>Network access in the Windows app</h2>
-<p>The Windows app's security policy limits the internet addresses that the app, and code you run in it, can contact: <code>cdn.jsdelivr.net</code>, <code>data.jsdelivr.com</code>, <code>unpkg.com</code>, <code>github.com</code>, <code>objects.githubusercontent.com</code>, <code>api.github.com</code>, <code>raw.githubusercontent.com</code>, <code>repo.r-wasm.org</code>, <code>webr.r-wasm.org</code>, <code>pypi.org</code>, <code>files.pythonhosted.org</code> and <code>s243a.github.io</code>. Requests to other addresses are blocked. Help, GitHub and Ko-fi links open in your web browser instead.</p>
+<p>The Windows app's security policy limits the internet addresses that requests made inside the app can contact, both SciREPL's own requests and requests from code you run in it: <code>cdn.jsdelivr.net</code>, <code>data.jsdelivr.com</code>, <code>unpkg.com</code>, <code>github.com</code>, <code>objects.githubusercontent.com</code>, <code>api.github.com</code>, <code>raw.githubusercontent.com</code>, <code>repo.r-wasm.org</code>, <code>webr.r-wasm.org</code>, <code>pypi.org</code>, <code>files.pythonhosted.org</code> and <code>s243a.github.io</code>. In-app requests to other addresses are blocked. This is not a firewall for your whole PC: Help, GitHub, Ko-fi and other web links open in your web browser, which this limit does not cover.</p>
 </section>
 
 <section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
@@ -106,7 +106,7 @@
 
 <section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
 <h2>Children's privacy</h2>
-<p>SciREPL needs no account, and the developer does not knowingly collect personal information from anyone, including children. Services that SciREPL downloads from receive the standard request information described above.</p>
+<p>SciREPL needs no account, and the app does not collect personal information for the developer from anyone, including children. Services that SciREPL downloads from receive the standard request information described above.</p>
 </section>
 
 <section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
@@ -121,9 +121,14 @@
 </section>
 
 <section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
-<h2>Contact</h2>
-<p>If you have questions about this policy, please <a href="https://github.com/s243a/SciREPL/issues">open an issue on GitHub</a>. The issue tracker is public, so don't include personal or sensitive information in an issue. To raise something privately, use GitHub's <a href="https://github.com/s243a/SciREPL/security/advisories/new">private reporting</a> (it is labelled "Report a vulnerability", and it is also the place for private privacy questions); only the maintainers can see those reports. It needs a GitHub account. Private reports are stored by GitHub under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. They are read by the SciREPL maintainer, who may use software tools, including AI assistants, to help read and answer them. Include only the information needed to describe your question.</p>
-<p><strong>If you contact us.</strong> The SciREPL maintainer (GitHub user <code>s243a</code>) is responsible for what you send in an issue or private report. It is used only to answer you and to fix any problem you report, because answering your question is a legitimate interest. A private report is kept as long as it is needed for that, and you can ask for it to be deleted sooner. You can also ask to see or correct what you sent, or object to its use, through the same private reporting channel. If you are in the European Economic Area or the United Kingdom, you can also complain to your data protection authority.</p>
+<h2 id="contact">Contact</h2>
+<ul>
+<li><strong>Privacy questions and requests</strong>, or anything else you want to keep private: email <a href="mailto:SciREPL@proton.me">SciREPL@proton.me</a>.</li>
+<li><strong>Security vulnerabilities</strong>: use GitHub's <a href="https://github.com/s243a/SciREPL/security/advisories/new">private vulnerability reporting</a>. Only the maintainers can see those reports, and it needs a GitHub account.</li>
+<li><strong>Other questions</strong>: <a href="https://github.com/s243a/SciREPL/issues">open an issue on GitHub</a>. The issue tracker is public, so don't include personal or sensitive information in an issue.</li>
+</ul>
+<p><strong>If you contact the developer.</strong> The app itself sends no personal information to the developer, but when you contact them you choose what to send: for example your name or username, your email address and your message. The SciREPL developer, who publishes as <code>s243a</code>, is responsible for that information. It is used only to answer you and to fix what you report, because answering your request is a legitimate interest. Emails are stored by Proton under the <a href="https://proton.me/legal/privacy">Proton Privacy Policy</a>; issues and private vulnerability reports are stored by GitHub under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. The developer reads privacy requests and vulnerability reports personally and does not give AI tools anything that identifies you; they may use AI tools with a redacted version of a technical question. Information you send is kept as long as it is needed to deal with your request.</p>
+<p><strong>Your rights.</strong> You can ask to see the information you sent, to correct it, to have it deleted, to restrict how it is used, or to object to its use, by emailing <a href="mailto:SciREPL@proton.me">SciREPL@proton.me</a>. This includes what you posted in public issues. The developer can delete emails, private vulnerability reports, and issues and comments in the SciREPL repository. Some copies are outside their control: Proton and GitHub may keep backups for a limited time under their own policies, and a public issue may already have been copied elsewhere, for example in notification emails to people following the repository. If you are in the European Economic Area or the United Kingdom, you can also complain to your data protection authority.</p>
 </section>
 
 </article></main><footer class="site-footer"><span>SciREPL Help</span><nav aria-label="Footer navigation"><a href="../../../privacy.html">Free policy (web and Android)</a><a href="./">Windows policy</a><a href="../../../pro/privacy.html">Pro policy</a></nav></footer></body></html>
