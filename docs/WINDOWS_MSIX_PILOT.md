@@ -1079,8 +1079,10 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
   or sooner if certification asks for it.
 - Privacy contact: `SciREPL@proton.me`, a separate mailbox with no AI
   connector. GitHub private vulnerability reporting (enabled December 24,
-  2026) is for security reports only. Identifiable privacy requests are
-  handled by the owner, never passed to AI tools; only redacted text may be.
+  2026) is for security reports only. Privacy emails are read by the owner
+  and never passed to AI tools (only redacted text may be). Vulnerability
+  reports may be handled with AI coding tools: GitHub does not redact them,
+  and a classic `repo`-scope token can read them.
 - Before submitting, open the privacy URL the submission preview actually
   links and check it matches the Windows build. The indexed public Free
   privacy policy still described DOCX export as a CDN download when last
