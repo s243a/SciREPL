@@ -1075,7 +1075,7 @@ Custom kernel-source URLs are rejected in Electron (no allowlist exposed by
   Developer Agreement requires a prominent policy link available at or before
   personal information is collected, giving an in-app link as an example
   (dot, December 2026). The offline in-app disclosure plus the Store URL is
-  accepted for 1.5.0. **Next package:** link the Windows policy from the app,
+  proposed for the 1.5.0 submission, subject to certification. **Next package:** link the Windows policy from the app,
   or sooner if certification asks for it.
 - Privacy contact: `SciREPL@proton.me`, a separate mailbox with no AI
   connector. GitHub private vulnerability reporting (enabled December 24,
