@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Privacy policy for SciREPL Free for Windows from the Microsoft Store."><link rel="canonical" href="https://s243a.github.io/SciREPL/help/privacy/windows/"><link rel="stylesheet" href="../../styles.css"><title>Privacy policy: SciREPL for Windows (Microsoft Store) · SciREPL Help</title></head>
+<body data-editions="free" data-platforms="windows-store"><a class="skip-link" href="#main">Skip to content</a><header class="site-header"><a class="brand" href="../../">sci<span>REPL</span> Help</a><nav aria-label="Primary navigation"><a href="../../">All help</a><a href="../">Privacy overview</a></nav></header>
+<main class="page-shell" id="main"><p class="breadcrumbs"><a href="../../">Help</a> / <a href="../">Privacy</a> / Windows (Microsoft Store) policy</p>
+<article><p class="eyebrow">Privacy policy</p><h1>SciREPL for Windows (Microsoft Store): Privacy Policy</h1><ul class="meta"><li class="chip chip-free">Free</li><li class="chip">Windows (Microsoft Store)</li><li class="chip">Last updated: December 24, 2026</li></ul>
+
+<p class="warning"><strong>What this policy covers.</strong> SciREPL (the Free edition) for Windows, installed from the Microsoft Store, version 1.5.0 and later. It does not cover the SciREPL web app (PWA), the Android app, the portable Windows preview, or SciREPL Pro. Those have their own policies: <a href="../../../privacy.html">SciREPL Free (web and Android)</a> and <a href="../../../pro/privacy.html">SciREPL Pro</a>. In version 1.5.0, the privacy page inside the app shows the general SciREPL Free policy; it is accurate for this app but does not include the Windows details on this page.</p>
+
+<p><strong>How this policy is organized.</strong> Each section is labelled. Sections labelled <em>Windows (Microsoft Store) app only</em> describe this version of the app. Sections labelled <em>Shared section: not specific to Windows</em> describe SciREPL Free in general, and their wording is meant to be shared with the policies for other versions. Even so, this document is the official policy only for SciREPL for Windows from the Microsoft Store. For any other version, its own policy applies: <a href="../../../privacy.html">SciREPL Free (web and Android)</a> or <a href="../../../pro/privacy.html">SciREPL Pro</a>.</p>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Summary</h2>
+<p>SciREPL runs your code on your own device. It has no account, no analytics, no crash reporting and no advertising. The app does not send your notebooks, files, settings or any personal information to the developer. If you contact the developer, you choose what to send (see <a href="#contact">Contact</a>). SciREPL contacts the internet only to download things you ask for, or when code you write makes a request. The services those requests go to receive standard request information, such as your IP address, as described below.</p>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>Where your data is kept, and how it is protected</h2>
+<p>SciREPL keeps its data in its own app data folder inside your Windows user profile, which Windows creates for the Microsoft Store app. It is separate from other apps, from the portable Windows preview, and from SciREPL in a web browser. The data is held in the app's local storage, IndexedDB database and caches, and in an on-disk cache of downloaded runtimes and packages. It includes:</p>
+<ul>
+<li>your notebooks: code cells, Markdown cells, their outputs, and edits you have not run yet;</li>
+<li>command history and settings;</li>
+<li>files in SciREPL's shared file system, uploaded files and installed package files;</li>
+<li>downloaded runtimes and packages (R, Lua, Python and R packages), so they work offline later;</li>
+<li>verified catalogue snapshots and cached workbook files.</li>
+</ul>
+<p>The folder is protected by the normal Windows access controls for your user account. SciREPL does not add its own encryption. Its window runs with Electron's sandbox and context isolation, so notebook code cannot read or write files elsewhere on your PC, except files you choose in a file dialog; it can read SciREPL's own notebooks and files. SciREPL does not send this data to the developer or to any SciREPL server.</p>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>Seeing and exporting your data</h2>
+<ul>
+<li>Your notebooks are listed in the app. <strong>Menu → Files &amp; Storage (VFS / Paths)</strong> shows the files in SciREPL's file system, and <strong>Menu → Memory &amp; Storage</strong> shows how much space each kind of data uses.</li>
+<li><strong>Runtimes → Downloaded runtimes…</strong> in the menu bar lists the downloaded runtimes and packages, and <strong>Runtimes → Open application data folder</strong> opens the folder that holds all of the data.</li>
+<li><strong>Menu → Export Document</strong> exports a notebook (formats include HTML, Markdown, PDF, DOCX and LaTeX), and <strong>Menu → Export Workbooks &amp; Packages</strong> exports notebooks and files (formats include SciREPL workbooks, Jupyter <code>.ipynb</code>, <code>.zip</code> and <code>.tar.gz</code>).</li>
+</ul>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>Removing your data</h2>
+<ul>
+<li><strong>Uninstalling SciREPL removes the app's data folder</strong>, with your notebooks, settings, files and downloaded runtimes. Export any notebooks you want to keep first. Uninstalling does not remove files you exported, copied or backed up elsewhere, or a custom data folder set up with the advanced <code>SCIREPL_USER_DATA</code> setting.</li>
+<li><strong>Runtimes → Clear downloaded runtimes…</strong> removes the downloaded runtimes and packages kept on disk. They download again, after asking, the next time you need them.</li>
+<li>Inside the app: <strong>Menu → Clear History</strong> clears notebooks and files, <strong>Menu → Memory &amp; Storage</strong> clears caches, and <strong>Browse → Catalog source → Clear verified data</strong> clears catalogue data. Clearing catalogue data does not remove notebooks you installed from the catalogue; delete those individually or use Clear History.</li>
+<li>Deleting is ordinary file deletion. SciREPL does not securely erase data.</li>
+</ul>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>What the Windows app includes</h2>
+<p>Python (Pyodide), SWI-Prolog, ClojureScript (Scittle), Bash (brush-wasm), TypR and JavaScript are included in the app and work offline. The DOCX export library is also included, so DOCX export needs no download.</p>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>Network access in the Windows app</h2>
+<p>The Windows app's security policy limits the internet addresses that requests made inside the app can contact, both SciREPL's own requests and requests from code you run in it: <code>cdn.jsdelivr.net</code>, <code>data.jsdelivr.com</code>, <code>unpkg.com</code>, <code>github.com</code>, <code>objects.githubusercontent.com</code>, <code>api.github.com</code>, <code>raw.githubusercontent.com</code>, <code>repo.r-wasm.org</code>, <code>webr.r-wasm.org</code>, <code>pypi.org</code>, <code>files.pythonhosted.org</code> and <code>s243a.github.io</code>. In-app requests to other addresses are blocked. This is not a firewall for your whole PC: Help, GitHub, Ko-fi and other web links open in your web browser, which this limit does not cover.</p>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>The Microsoft Store</h2>
+<p>Microsoft handles installing, updating and licensing SciREPL through the Microsoft Store, under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>. SciREPL itself does not check for updates.</p>
+</section>
+
+<section data-policy-scope="windows-store"><p class="eyebrow">Windows (Microsoft Store) app only</p>
+<h2>Exported files</h2>
+<p>Exports, including <code>.ipynb</code> and DOCX, are saved on your PC. Where a file goes after that, for example if you email it or put it in cloud storage, is up to you; SciREPL does not control or monitor it.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Downloads managed by SciREPL</h2>
+<p>The first time you use a feature that needs the internet, SciREPL shows its privacy information and waits for you to accept it. After that, SciREPL downloads these items only when you use the feature that needs them:</p>
+<ul>
+<li><strong>R (webR)</strong>: about 50 MB from <code>webr.r-wasm.org</code> or <code>cdn.jsdelivr.net</code>, the first time you run R code. SciREPL shows the size and asks first, unless you have turned on automatic downloads. It is then kept on your device.</li>
+<li><strong>Lua (Fengari)</strong>: from <code>cdn.jsdelivr.net</code> or <code>unpkg.com</code>, the first time you run Lua code, after asking in the same way.</li>
+<li><strong>A different runtime version, or a missing bundled one</strong>: if you choose a runtime version that is not included, or an included runtime is missing or fails to load, SciREPL can download one from <code>cdn.jsdelivr.net</code> or <code>unpkg.com</code>, after asking.</li>
+<li><strong>Python packages</strong>: from the Pyodide package CDN (<code>cdn.jsdelivr.net</code>) or the Python Package Index (<code>pypi.org</code>, <code>files.pythonhosted.org</code>), when you import a package that is not installed or use <code>%pip install</code>.</li>
+<li><strong>R packages</strong>: from <code>repo.r-wasm.org</code>, when you use <code>install.packages()</code> or <code>%install</code>, or load a package that is not installed. After R starts, SciREPL also offers to install two common packages (ggplot2 and dplyr). They are downloaded only if you accept or turn on <strong>Pre-install R packages</strong> in Settings, and then each time R starts.</li>
+<li><strong>The workbook catalogue</strong>: opening <strong>Browse</strong> fetches catalogue information from <code>s243a.github.io</code> and workbook files from <code>raw.githubusercontent.com</code>. Choosing a development branch also asks <code>api.github.com</code> which exact version it points to.</li>
+<li><strong>Runtime version information</strong>: once you have accepted the privacy information, opening Languages can ask <code>data.jsdelivr.com</code> for the latest version of each runtime, and <strong>Check latest</strong> asks again. Before you accept, nothing is requested. It does not download or install anything.</li>
+</ul>
+<p>These requests do not include your notebooks, your code, your search text or your settings. Like any internet request, they tell the server your IP address, your device's user agent (browser and operating system information), the time, and the address requested, which shows the name and version of the runtime or package. That is standard behaviour and outside our control. The services handle it under their own policies; jsDelivr's is at <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">jsdelivr.com/terms/privacy-policy-jsdelivr-net</a>.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Your choices</h2>
+<ul>
+<li>You can decline the privacy information or a download prompt. The feature that needed it then doesn't run, and nothing is downloaded.</li>
+<li><strong>Auto-download runtimes (skip confirmation)</strong> in Settings is off unless you turn it on. With it off, SciREPL asks before each runtime download.</li>
+<li><strong>Pre-install R packages (ggplot2, dplyr)</strong> in Settings is off unless you turn it on or accept the offer after R starts. Turn it off to stop those downloads.</li>
+<li>You can view, export and delete your data at any time, as described above.</li>
+</ul>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Network requests made by your code</h2>
+<p>Code you write in a notebook can make its own network requests, as in any programming environment: for example <code>fetch_file</code> in Prolog, <code>download.file()</code> in R, or fetching a URL in Python or JavaScript. These requests are not covered by SciREPL's download prompts, and they can send whatever your code includes to the address it names. They go directly from your device to that address, within any network limits of your version of the app. SciREPL does not proxy, log or monitor them.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Code execution</h2>
+<p>Code you run in the included Python, Prolog, Bash, JavaScript, R, Lua, TypR and ClojureScript kernels runs on your device. No code is sent to a SciREPL server to run.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Analytics and tracking</h2>
+<p>SciREPL does not include analytics, crash reporting, advertising or tracking of any kind.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Children's privacy</h2>
+<p>SciREPL needs no account, and the app does not collect personal information for the developer from anyone, including children. Services that SciREPL downloads from receive the standard request information described above.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Changes to this policy</h2>
+<p>If a later version changes what SciREPL includes or downloads, this policy will be updated and its date changed.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2>Disclaimer</h2>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR PERFORMANCE THEREOF.</p>
+<p>You use SciREPL at your own risk. Code runs on your device, and the developers are not responsible for the consequences of code you choose to run.</p>
+</section>
+
+<section data-policy-scope="shared"><p class="eyebrow">Shared section: not specific to Windows</p>
+<h2 id="contact">Contact</h2>
+<ul>
+<li><strong>Privacy questions and requests</strong>, or anything else you want to keep private: email <a href="mailto:SciREPL@proton.me">SciREPL@proton.me</a>.</li>
+<li><strong>Security vulnerabilities</strong>: use GitHub's <a href="https://github.com/s243a/SciREPL/security/advisories/new">private vulnerability reporting</a>. The reports are not public, but AI coding tools that work on the repository may help handle them (see below). It needs a GitHub account.</li>
+<li><strong>Other questions</strong>: <a href="https://github.com/s243a/SciREPL/issues">open an issue on GitHub</a>. The issue tracker is public, so don't include personal or sensitive information in an issue.</li>
+</ul>
+<p><strong>If you contact the developer.</strong> The app itself sends no personal information to the developer, but when you contact them you choose what to send: for example your name or username, your email address and your message. The SciREPL developer, John William Creighton (who publishes as <code>s243a</code>), of Canada, is responsible for that information and can be contacted at <a href="mailto:SciREPL@proton.me">SciREPL@proton.me</a>. It is used only to answer you and to fix what you report, because answering your request is a legitimate interest. Emails are stored by Proton under the <a href="https://proton.me/legal/privacy">Proton Privacy Policy</a>; issues and private vulnerability reports are stored by GitHub under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. The developer reads emails to the privacy address personally and does not give AI tools anything that identifies you; they may use AI tools with a redacted version of a technical question. Vulnerability reports and issues are technical, and AI coding tools that work on the SciREPL repository may help handle them, so don't include personal information in them beyond what your GitHub account already shows. The developer does not intentionally give AI tools personal information from them. Information you send is kept as long as it is needed to deal with your request.</p>
+<p><strong>Your rights.</strong> You can ask to see the information you sent, to correct it, to have it deleted, to restrict how it is used, or to object to its use, by emailing <a href="mailto:SciREPL@proton.me">SciREPL@proton.me</a>. This includes what you posted in public issues. The developer can delete emails, and issues and comments in the SciREPL repository. For a private vulnerability report, they can remove information where GitHub allows it, and ask GitHub Support to remove it when necessary. Some copies are outside their control: Proton and GitHub may keep backups for a limited time under their own policies, and a public issue may already have been copied elsewhere, for example in notification emails to people following the repository. If you are in the European Economic Area or the United Kingdom, you can also complain to your data protection authority.</p>
+</section>
+
+</article></main><footer class="site-footer"><span>SciREPL Help</span><nav aria-label="Footer navigation"><a href="../../../privacy.html">Free policy (web and Android)</a><a href="./">Windows policy</a><a href="../../../pro/privacy.html">Pro policy</a></nav></footer></body></html>

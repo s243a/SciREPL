@@ -50,6 +50,7 @@ const expected = [
   'help/files-export/index.html',
   'help/troubleshooting/index.html',
   'help/privacy/index.html',
+  'help/privacy/windows/index.html',
   'help/pro/index.html',
   'help/pro/ai/index.html',
   'help/pro/ai/tutorial/index.html',
