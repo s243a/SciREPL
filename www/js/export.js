@@ -1652,22 +1652,26 @@ ${cellsHtml}
 
     // ── LaTeX Export ──
 
+    // Single-pass escaping (latex_md.js): the old chained replaces escaped
+    // the braces of \textbackslash{} a second time.
     _escapeLatex(str) {
-        return str
-            .replace(/\\/g, '\\textbackslash{}')
-            .replace(/([#$%&_{}])/g, '\\$1')
-            .replace(/~/g, '\\textasciitilde{}')
-            .replace(/\^/g, '\\textasciicircum{}');
+        return window.LatexMd.escapeText(str);
     }
 
     /** Map SciREPL language names to lstlisting language names */
+    // Display name for the "In [n] (Language)" line. The lstlisting
+    // language= option comes from LatexMd.listingsLanguage instead, which
+    // only names languages the listings package actually defines.
     _latexLanguageName(lang) {
         const map = {
             'python': 'Python',
             'javascript': 'JavaScript',
             'r': 'R',
             'prolog': 'Prolog',
-            'bash': 'bash'
+            'bash': 'Bash',
+            'lua': 'Lua',
+            'clojurescript': 'ClojureScript',
+            'typr': 'TypR'
         };
         return map[lang] || lang;
     }
@@ -1707,36 +1711,10 @@ ${cellsHtml}
         return tex;
     }
 
+    /** Markdown cell → LaTeX via the renderer's own token tree, so maths,
+     *  lists, code, links and tables match what the notebook shows. */
     _markdownToLatex(text) {
-        const lines = text.split('\n');
-        let tex = '';
-
-        for (const line of lines) {
-            if (line.startsWith('# ')) {
-                tex += '\\section{' + this._escapeLatex(line.slice(2)) + '}\n';
-            } else if (line.startsWith('## ')) {
-                tex += '\\subsection{' + this._escapeLatex(line.slice(3)) + '}\n';
-            } else if (line.startsWith('### ')) {
-                tex += '\\subsubsection{' + this._escapeLatex(line.slice(4)) + '}\n';
-            } else if (line.trim() === '') {
-                tex += '\n';
-            } else if (line.startsWith('- ') || line.startsWith('* ')) {
-                tex += '\\item ' + this._escapeLatex(line.slice(2)) + '\n';
-            } else {
-                // Inline formatting: **bold**, *italic*, `code`
-                let processed = line;
-                processed = processed.replace(/\*\*(.+?)\*\*/g, (_, t) => '\\textbf{' + this._escapeLatex(t) + '}');
-                processed = processed.replace(/\*(.+?)\*/g, (_, t) => '\\textit{' + this._escapeLatex(t) + '}');
-                processed = processed.replace(/`(.+?)`/g, (_, t) => '\\texttt{' + this._escapeLatex(t) + '}');
-                // For lines without inline formatting, escape the whole thing
-                if (processed === line) {
-                    processed = this._escapeLatex(line);
-                }
-                tex += processed + '\n';
-            }
-        }
-
-        return tex;
+        return window.LatexMd.markdownToLatex(text);
     }
 
     async _buildLatexString() {
@@ -1755,16 +1733,16 @@ ${cellsHtml}
 
             // Code cell
             const langName = this._latexLanguageName(cell.language);
-            body += `\\noindent\\textbf{In [${cell.id}]} \\textit{(${langName})}\n\n`;
-            body += `\\begin{lstlisting}[language=${langName}]\n${cell.code}\n\\end{lstlisting}\n\n`;
+            body += `\\noindent\\textbf{In [${cell.id}]} \\textit{(${this._escapeLatex(langName)})}\n\n`;
+            body += window.LatexMd.codeBlock(cell.code, cell.language);
 
             for (const out of cell.outputs) {
                 switch (out.kind) {
                     case 'text':
-                        body += '\\begin{verbatim}\n' + out.content + '\n\\end{verbatim}\n\n';
+                        body += window.LatexMd.outputBlock(out.content, false);
                         break;
                     case 'error':
-                        body += '{\\color{red}\n\\begin{verbatim}\n' + out.content + '\n\\end{verbatim}\n}\n\n';
+                        body += window.LatexMd.outputBlock(out.content, true);
                         break;
                     case 'latex': {
                         const tex = this._extractTexFromKaTeX(out.element || this._parseHtmlFragment(out.html));
@@ -1803,42 +1781,11 @@ ${cellsHtml}
             }
         }
 
-        const tex = `\\documentclass[11pt]{article}
-
-\\usepackage[utf8]{inputenc}
-\\usepackage[T1]{fontenc}
-\\usepackage{amsmath,amssymb}
-\\usepackage{listings}
-\\usepackage{xcolor}
-\\usepackage{graphicx}
-\\usepackage{booktabs}
-\\usepackage[margin=1in]{geometry}
-\\usepackage{hyperref}
-
-\\lstset{
-  basicstyle=\\ttfamily\\small,
-  breaklines=true,
-  frame=single,
-  backgroundcolor=\\color{gray!10},
-  numbers=none,
-  tabsize=4,
-  showstringspaces=false,
-  keywordstyle=\\color{blue!70},
-  commentstyle=\\color{green!50!black},
-  stringstyle=\\color{red!60}
-}
-
-\\title{${this._escapeLatex(name)}}
-\\author{SciREPL}
-\\date{${this._escapeLatex(this._getTimestamp())}}
-
-\\begin{document}
-
-\\maketitle
-
-${body}
-\\end{document}
-`;
+        const tex = window.LatexMd.documentLatex({
+            title: name,
+            date: this._getTimestamp(),
+            body,
+        });
 
         return { tex, images };
     }
