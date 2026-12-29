@@ -37,3 +37,31 @@ Before implementation, test static Markdown SVG/PNG versus generated pictures th
 The named-cell tutorial's browser checks exposed an existing Free issue: Bash can write valid UTF-8 JSON into SharedVFS as `Uint8Array`, but the file preview and text editor call `readFile(path)` without decoding. They show comma-separated byte values instead of JSON. An unchanged Save could consequently replace the original file with those numbers. The same file stored as a JavaScript string displays correctly; the tutorial uses that text-writing route, without changing the app.
 
 In a separate fix, choose explicitly which files are text, decode byte-backed text for preview and editing, and keep binary files out of a plain text Save path. Preserve the original bytes until a successful, intentional edit. Add regressions for the same JSON written by Bash and by JavaScript, correct preview, unchanged Save, non-ASCII UTF-8 and binary data. Audit Pro's file-editor implementation separately rather than assuming it has the same bug.
+
+## Future runtime options: compiled Wasm modules, AnTT and Go
+
+**Deferred, exploratory only.** These possibilities are not scheduled features, and no new runtime or dependency is proposed for the default Free or Pro installation. Start with the existing mobile-first kernel and package abstractions rather than committing to another full toolchain.
+
+### Precompiled WebAssembly modules
+
+SciREPL already accepts precompiled Wasm libraries via the [v2 package format](packages.md), including raw exports, a JSON calling convention and optional imports wrappers. This is a useful path for Rust, Go and potentially other compiled languages: compile on a desktop or build service once, then import the binary into a notebook and call it from an existing supported kernel. A capable Android user could experiment with building small modules in Termux where the necessary compiler, target and linker are supported; SciREPL should not require that setup. Native shared libraries and arbitrary Wasm executables are not interchangeable with the existing Wasm library ABI.
+
+A future improvement could make module authoring, versioned packaging and reuse easier, including numerical or model-inference libraries with bounded input and output sizes. Compile latency, module initialization and execution latency are separate costs; measure them separately rather than assuming compiled Rust or Go is intrinsically slow. Prefer optional installable packages over bundling a compiler. Before broadening the loader, document the supported ABI and review provenance, imported host functions, resource budgets and trust boundaries (especially executable JavaScript wrappers). Run untrusted code in a suitably restricted worker with cancellation; Wasm alone does not make host imports or arbitrary wrapper code safe.
+
+### AnTT: interactive proof checking
+
+AnTT is the proof language/checker used by Rattle. A notebook kernel could let students write definitions and proofs, check them and inspect diagnostics alongside Markdown explanations and exercises. The unofficial [rattle-tab](https://github.com/yacinealloul/rattle-tab) browser port is a concrete feasibility example: it runs a standalone compiled checker with a browser-side WASI adapter, not the full Rattle compiler. It is a reference implementation to evaluate, not a dependency or a guarantee of native-checker parity.
+
+The first possible experiment is an opt-in proof-checking kernel in a worker, lazy-loaded only when selected, with a version-pinned checker and standard library, a restricted per-notebook virtual filesystem, and an explicit check action. Initially rebuild from the ordered source cells on demand (or use a well-defined source snapshot) rather than promising incremental proof state. Show checked, rejected, incomplete, timeout and resource-limit outcomes distinctly; never treat a cached result or a browser check as evidence of a verified Rattle executable or as trusted theorem admission by another project. Pin provenance and test false proofs as well as valid ones. A separate precompiled module route may be useful for Rattle/Rust programs, but an interactive compile-and-link Rattle kernel is outside this idea.
+
+### Go: notebook experience versus module execution
+
+[GoNB](https://github.com/janpfeifer/gonb) demonstrates a genuine Go kernel for Jupyter. Its host-side compilation and execution model is a useful reference for declarations across cells, diagnostic mapping and compilation caching; it is not a drop-in browser kernel. Distinguish three possible routes:
+
+- Import externally compiled Go Wasm libraries using a compatible calling convention and runtime adapter. The [Go WebAssembly guide](https://go.dev/wiki/WebAssembly) describes browser-hosted modules, and the [Go Wasm exports guide](https://go.dev/blog/wasmexport) documents exported functions and WASI reactors. Verify the actual target and host imports; a browser-targeted Go module and a WASI reactor need different support.
+- Explore a small interactive Go interpreter or compiler-in-worker only if it has sufficiently broad language support and responsive cell feedback. A native Go toolchain or Jupyter kernel requires a separate host or remote execution path, explicit user consent and different sandboxing; it must not become a hidden cloud dependency.
+- For projects built outside SciREPL, allow compatible precompiled modules to be imported and reused without compiling each cell. Keep this distinct from arbitrary source-code execution.
+
+### Revisit criteria
+
+When these ideas become a priority, begin with one small isolated demonstration per route. Measure compressed download size, cold initialization, warm cell execution, peak resident memory where measurable (not just Wasm address-space size), cancellation/reset behavior and coexistence with other active kernels. Test the PWA and Android WebView on a representative modern phone and a lower-memory device, plus desktop; confirm offline behavior after explicit installation and graceful failures on unsupported devices. Reuse existing package integrity, consent and notebook persistence conventions, and require a separate Free/Pro compatibility review. Until then, retain this note only.
