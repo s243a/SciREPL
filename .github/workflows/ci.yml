@@ -138,6 +138,11 @@ jobs:
       - name: Math palette, contexts, layout invariants
         run: node tests/test_math_palette.mjs
 
+      # pdflatex is not installed on the runner, so the compile checks report
+      # SKIP here; run the test locally with TeX Live to compile the export.
+      - name: LaTeX export of Markdown cells (maths, lists, Unicode)
+        run: npm run test:latex-export
+
       - name: Pip cell semantics (failed installs stop the cell; dep healing)
         run: node tests/test_pip_cell.mjs
 

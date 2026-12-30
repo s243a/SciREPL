@@ -1,0 +1,50 @@
+name: LaTeX export compile
+
+# Compiles the LaTeX export with a real pdflatex. The main CI runs the same
+# test without TeX (its compile checks report SKIP), so every PR still gets
+# the Markdown → LaTeX checks; this job adds the compile, only when it can
+# matter: PRs that touch the export or its inputs, and release tags as a
+# safety net for anything the path filter misses.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'www/js/latex_md.js'
+      - 'www/js/export.js'
+      - 'www/js/md_math.js'
+      - 'www/vendor/marked/**'
+      - 'tests/test_latex_markdown.mjs'
+      - '.github/workflows/latex-export.yml'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The packages the exported preamble uses: listings, xcolor, booktabs,
+      # geometry, hyperref (recommended); newunicodechar (extra); ulem
+      # (plain-generic); Latin Modern fonts (fonts-recommended).
+      - name: Install a minimal TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-plain-generic texlive-fonts-recommended lmodern
+
+      - name: Compile the LaTeX export
+        env:
+          SCIREPL_REQUIRE_PDFLATEX: '1'
+        run: npm run test:latex-export
